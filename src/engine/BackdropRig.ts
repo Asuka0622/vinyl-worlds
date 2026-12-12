@@ -403,6 +403,8 @@ const mixColor = new Color()
 
 export class BackdropRig {
   readonly root = new Group()
+  private readonly desk = new Group()
+  setDeskVisible(visible: boolean) { this.desk.visible = visible }
   private readonly sky: ShaderMaterial
   private readonly petals: InstancedMesh
   private readonly droplets: InstancedMesh
@@ -423,8 +425,8 @@ export class BackdropRig {
     dome.frustumCulled = false
     const table = tabletop(anisotropy)
     this.deskWarmth = table.warmth
-    this.root.add(dome, table.deck, table.apron)
-    this.root.add(contactShadow(0.62, 0.25, 4.8, 3.85, 0.72), contactShadow(-1.97, -0.2, 2.6, 0.83, 0.58))
+    this.root.add(dome, this.desk)
+    this.desk.add(table.deck, table.apron, contactShadow(0.62, 0.25, 4.8, 3.85, 0.72), contactShadow(-1.97, -0.2, 2.6, 0.83, 0.58))
     const petals = physical('#eab1c0', 0.72, 0, 0.16)
     petals.side = DoubleSide
     this.petals = new InstancedMesh(petalGeometry(), petals, 70)
@@ -453,7 +455,7 @@ export class BackdropRig {
     this.petals.receiveShadow = this.droplets.receiveShadow = true
     this.petals.layers.set(ATMOSPHERE_LAYER)
     this.droplets.layers.set(ATMOSPHERE_LAYER)
-    this.root.add(this.petals, this.droplets)
+    this.desk.add(this.petals, this.droplets)
     this.applyTheme(theme, theme, 1)
   }
 

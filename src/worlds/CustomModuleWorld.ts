@@ -70,6 +70,12 @@ export class CustomModuleWorld implements WorldPlugin {
   private fallback?: BlueprintWorld
   private companion?: BlueprintWorld
   private custom?: WorldPlugin
+  private boundless=false
+  setBoundless(enabled:boolean) {
+    this.boundless=enabled
+    this.companion?.setBoundless(enabled)
+    this.fallback?.setBoundless(enabled)
+  }
   private waiting?: number
   private disposed = false
   private steps = 0
@@ -111,6 +117,7 @@ export class CustomModuleWorld implements WorldPlugin {
         }
         this.custom = world
         this.budget(() => world.build(this.stage), 400)
+        this.companion?.setBoundless(this.boundless)
         this.budget(() => world.update(...this.frame), 45)
         inspect(this.stage)
         this.fallback?.dispose()
@@ -126,6 +133,7 @@ export class CustomModuleWorld implements WorldPlugin {
     if (this.fallback) return
     this.fallback = new BlueprintWorld(this.blueprint)
     this.fallback.build(this.root)
+    this.fallback.setBoundless(this.boundless)
     this.fallback.update(...this.frame)
   }
 

@@ -14,6 +14,7 @@ export type ExploreObstacle = { x: number; z: number } & (
 )
 
 export interface WorldPlugin {
+  setBoundless?(enabled: boolean): void
   onInteract?(hit: import('../engine/WorldInteraction').WorldHit): void
   build(group: Group): void
   update(dt: number, elapsed: number, growth: number, audio: AudioFeatures): void

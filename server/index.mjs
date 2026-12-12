@@ -120,6 +120,7 @@ function assertCustom(id) {
 }
 
 const directorPrompt = [
+  'Compose a readable front (+Z) hero with open foreground and layered silhouettes in every direction. The host adds a boundless horizon and outer crags in World Stage and removes them for Vinyl. Match sky.lake, palette.water and terrain.mode to the intended sea; keep all props inside the playable island.',
   'Direct a dreamlike cinematic miniature. Frame a layered architectural hero with stepped mossy cliffs, shoreline lotuses, low mist and diagonal shafts. Use contrasting key and fill for translucent foliage and warm windows, and leave space for moving life.',
   'For underwater mythology pair mirror-sea, dragon music, voxel-pagoda, coral-reef and crystal-monolith. For live pop shows stage concert-stage with neon-tower, brazier and embers.',
   'You are the miniature cinematography director for Vinyl Worlds. Compose one original, buildable record-sized scene.',

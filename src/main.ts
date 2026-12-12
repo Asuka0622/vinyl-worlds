@@ -1,5 +1,5 @@
 import { SceneApp, type RenderQuality } from './engine/SceneApp'
-import type { CameraPreset } from './types'
+import type { CameraPreset, StageMode } from './types'
 import { PlayerHUD } from './ui/PlayerHUD'
 import { deleteSavedWorld, getSavedWorlds } from './ui/studioApi'
 import { forgetWorld, getWorld, listWorlds, registerWorld } from './worlds/registry'
@@ -14,6 +14,7 @@ declare global {
       setPlaying(playing: boolean): void
       setHudVisible(visible: boolean): void
       setCameraPreset(preset: CameraPreset): void
+      setStageMode(mode: StageMode): void
       setExploreMode(enabled: boolean, spotIndex?: number): void
       setQuality(mode: RenderQuality): void
       getRenderInfo(): ReturnType<SceneApp['getRenderInfo']>
@@ -35,6 +36,7 @@ try {
     seek: (seconds) => app.seek(seconds),
     volume: (value) => app.setVolume(value),
     camera: (preset) => app.setCameraPreset(preset),
+    stage: mode => app.setStageMode(mode),
     quality: (mode) => app.setQuality(mode),
     explore: (enabled) => app.setExploreMode(enabled),
     waypoint: (index) => app.goToExploreSpot(index),
@@ -87,6 +89,7 @@ try {
     setPlaying: (playing) => app.setPlaying(playing),
     setHudVisible: (visible) => hud.setVisible(visible),
     setCameraPreset: (preset) => app.setCameraPreset(preset),
+    setStageMode: mode => app.setStageMode(mode),
     setExploreMode: (enabled, spotIndex) => app.setExploreMode(enabled, spotIndex),
     setQuality: (mode) => app.setQuality(mode),
     getRenderInfo: () => app.getRenderInfo(),

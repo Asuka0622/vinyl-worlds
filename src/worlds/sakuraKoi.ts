@@ -54,6 +54,7 @@ function fishMesh(golden: boolean, count: number, time: { value: number }) {
 }
 
 export class KoiSchool {
+  openWater=false
   private readonly time = { value: 0 }
   readonly shoal = [fishMesh(false, 4, this.time), fishMesh(true, 2, this.time)]
   private readonly fish = new Object3D()
@@ -67,6 +68,10 @@ export class KoiSchool {
   scatter(x:number,z:number) { this.impulse.set(x,z); this.start=this.time.value }
 
   private point(angle: number, index: number, result: Vector2) {
+    if(this.openWater && index%2) {
+      const radius=1.47+.065*index+.13*Math.sin(angle*3+index)
+      return result.set(radius*Math.cos(angle),radius*Math.sin(angle))
+    }
     const z = (0.76 + index * 0.025) * Math.sin(angle)
     const corridor = Math.cos(angle) * (0.24 + index * 0.02) + 0.12 * Math.sin(2 * angle + index)
     return result.set(this.stream.center(z) + this.stream.width(z) * corridor, z)
@@ -88,7 +93,7 @@ export class KoiSchool {
           delta.normalize().multiplyScalar(age*Math.exp(-3*age-2*distance)*1.6)
           this.current.add(delta)
           const center=this.stream.center(this.current.y), width=this.stream.width(this.current.y)*.65
-          this.current.x=Math.max(center-width,Math.min(center+width,this.current.x))
+          if(!this.openWater || !(index%2)) this.current.x=Math.max(center-width,Math.min(center+width,this.current.x))
           this.forward.addScaledVector(delta,age<.35?1.4:.8)
         }
         this.fish.position.set(this.current.x, 0.050 + 0.002 * Math.sin(elapsed * 2.5 + index), this.current.y)

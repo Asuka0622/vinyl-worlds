@@ -43,7 +43,8 @@ export function terrainHeight(x: number, z: number, stream?: Stream) {
   const wet = stream ? Math.abs(x - stream.center(z)) / stream.width(z) : 5
   const bank = Math.min(1, Math.max(0, (wet - 0.50) / 0.66))
   const relief = 0.009 * Math.sin(x * 14 + z * 1.6) * Math.cos(z * 12) + 0.005 * Math.sin(z * 31 + x * 22)
-  return 0.035 + bank * 0.081 + relief * (0.45 + bank * 0.55)
+  const ridge = Math.max(0, Math.min(1,(Math.hypot(x,z)-.78)*3.1))
+  return 0.035 + bank * (0.081 + ridge * (.032 + .027*Math.sin(9*x+4*z))) + relief * (0.45 + bank * 0.55 + ridge*bank)
 }
 
 const mossTexture = (seed: number) => {
@@ -332,26 +333,71 @@ export function lotusCluster() {
   return batchStatic(group)
 }
 
+function crag(stone:string,moss:string,seed:number) {
+  const rock=new IcosahedronGeometry(1,1), positions=rock.attributes.position
+  for(let index=0;index<positions.count;index++) {
+    const xpos=positions.getX(index), height=positions.getY(index), zpos=positions.getZ(index)
+    const fracture=1+.14*Math.sin(xpos*7+zpos*9+seed)+.07*Math.cos(height*13+seed)
+    positions.setXYZ(index,xpos*fracture+.24*height,Math.min(.67,height*fracture),zpos*fracture)
+  }
+  rock.computeVertexNormals()
+  return paintVertices(rock,(xpos,height,zpos)=>new Color(stone)
+    .lerp(new Color(moss),Math.max(0,Math.min(1,(height-.29+.18*Math.sin(seed+xpos*5+zpos*6))*3)))
+    .multiplyScalar(.74+.42*height+.14*Math.sin(seed+xpos*12+zpos*4)))
+}
+
+export function createOuterShoreline(theme:{stone:string;moss:string;lotus:boolean;sparse:boolean}) {
+  const group=new Group(), rng=random(9381), rocks=[], leaves=[]
+  const blooms=theme.lotus?lotusCluster():undefined
+  for(let index=0;index<(theme.sparse?8:34);index++) {
+    const angle=index*2.4, radius=(theme.sparse?2.4:1.14)+rng()**3*2.9
+    const xpos=Math.cos(angle)*radius,zpos=Math.sin(angle)*radius
+    const size=(.072+rng()*.16)*(zpos>.5?.67:1.18)
+    for(let layer=0;layer<5;layer++) {
+      const span=size*(1-layer*.134)
+      rocks.push(crag(theme.stone,theme.moss,index+layer).scale(span*1.24,span*.83,span)
+        .rotateY(angle+layer).translate(xpos+size*.65*Math.sin(layer*2),size*(.18+layer*.12),zpos+size*.49*Math.cos(layer*3)))
+    }
+    if(blooms) {
+      for(let leaf=0;leaf<26;leaf++) {
+        const turn=leaf*2.4
+        leaves.push(new IcosahedronGeometry(1,0).scale(.013,.019+rng()*.056,.012).rotateZ(.2+rng()).rotateY(turn)
+          .translate(xpos+size*.4*Math.cos(turn),size*.87,zpos+size*.4*Math.sin(turn)))
+      }
+      if(index%2===0) {
+        const cluster=blooms.clone()
+        cluster.position.set(xpos+.24,.002,zpos+.16); cluster.rotation.y=angle; cluster.scale.setScalar(.5+rng()*.55)
+        group.add(cluster)
+      }
+    }
+  }
+  group.add(meshBatch(rocks,surfaceDetail(new MeshStandardMaterial({vertexColors:true,flatShading:true}),'stone',.78)))
+  if(leaves.length) group.add(meshBatch(leaves,standard(theme.moss)))
+  return batchStatic(group)
+}
+
 export function cliffLedges(terrain:IslandTerrain,seed:number,stone:string,moss:string) {
   const rng=random(seed),group=new Group(),pieces=[]
   const material=surfaceDetail(standard(stone,.83),'stone',.72)
-  for(let index=0;index<24;index++) {
-    const angle=index*TAU/24, radius=shore(angle,terrain.radius)*.94
+  for(let index=0;index<42;index++) {
+    const angle=index*TAU/42, radius=shore(angle,terrain.radius)*(.91+rng()*.056)
     const xpos=radius*Math.cos(angle),zpos=radius*Math.sin(angle)
     if(terrain.stream && Math.abs(xpos-terrain.stream.center(zpos))<terrain.stream.width(zpos)+.085) continue
     const height=terrain.height(xpos,zpos)
     for(let layer=0;layer<3;layer++) {
       const size=.13+rng()*.08-layer*.023
-      pieces.push(paintVertices(new IcosahedronGeometry(1,0),(x,y)=>new Color(layer===2 && y>.21?moss:stone).multiplyScalar(.76+.3*rng()+y*.23+x*.06))
-        .scale(size,.052+rng()*.039,size*.64).rotateY(-angle+1.57).translate(xpos,height-.065+layer*.047,zpos))
+      pieces.push(crag(stone,layer===2?moss:stone,index+layer)
+        .scale(size,.049+rng()*.076,size*.72).rotateY(-angle+1.57+rng()*.39).translate(xpos,height-.109+layer*.048,zpos))
     }
     const shade=contactShadow(.16,.13);shade.position.set(xpos,height+.003,zpos);group.add(shade)
   }
   if(pieces.length) group.add(meshBatch(pieces,surfaceDetail(new MeshStandardMaterial({vertexColors:true,flatShading:true}),'stone',.67)))
   const steps=new Group()
   for(let index=0;index<8;index++) {
-    const zpos=terrain.radius*(.82-index*.075),xpos=terrain.stream?terrain.stream.center(zpos)+terrain.stream.width(zpos)+.12:.16*Math.sin(index*.4)
-    const slab=box(.135,.021,.073,material,xpos,terrain.height(xpos,zpos)-.006,zpos);slab.rotation.y=rng()*.24-.12;steps.add(slab)
+    const zpos=terrain.radius*(.77-index*.071),xpos=.29+.047*Math.sin(index*.47)
+    if(terrain.stream && Math.abs(xpos-terrain.stream.center(zpos))<terrain.stream.width(zpos)+.08) continue
+    const slab=box(.185+rng()*.023,.046+index*.007,terrain.radius*.079,material,xpos,.108+index*.004,zpos)
+    slab.rotation.y=rng()*.12-.06;steps.add(slab)
   }
   group.add(batchStatic(steps));return group
 }

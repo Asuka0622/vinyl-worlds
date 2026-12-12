@@ -6,7 +6,7 @@ import {
 import { batchStatic, box, grow, paintVertices, physical, random, smooth, standard, surface, TAU } from '../engine/geometry'
 import { ATMOSPHERE_LAYER, mirrorVertex, PlanarMirror } from '../engine/PlanarMirror'
 import { surfaceDetail } from '../engine/surfaceDetail'
-import { cylinder } from '../engine/geometry'
+import { cylinder, contactShadow } from '../engine/geometry'
 import { tagInteractive } from '../engine/WorldInteraction'
 import type { AudioFeatures, BlueprintV2 } from '../types'
 import { curveMesh } from './architecture'
@@ -45,6 +45,7 @@ export function alpinePine(seed: number, foliage: string, snow: boolean) {
   const tree = new Group()
   const bark = standard('#59474a', .86)
   const needles = new MeshStandardMaterial({ vertexColors: true, roughness: .82, side: DoubleSide })
+  needles.emissive.set(foliage).multiplyScalar(.13)
   const pine = new Color(foliage)
   const frost = new Color('#e6eff5')
   const trunk = new Mesh(new CylinderGeometry(.017, .042, .69, 9), bark)
@@ -516,7 +517,12 @@ export function neonTower(accent: string, roof: string, glow: string, seed: numb
   group.add(mast, tip)
   const light = new PointLight(accent, 1.05, 1.45, 2)
   light.position.set(0, .52, .14)
-  const block=batchStatic(group);block.add(light);return block
+  const block=batchStatic(group)
+  for(const [xpos,zpos,width,,depth] of towers) {
+    const shade=contactShadow(width,depth,.73)
+    shade.position.set(xpos,.009,zpos);block.add(shade)
+  }
+  block.add(light);return block
 }
 
 export function lighthouse(accent: string, glow: string) {

@@ -10,7 +10,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { PMREMGenerator } from 'three'
-import { SILENCE, type CameraPreset, type TrackId, type WorldDefinition } from '../types'
+import { SILENCE, type StageMode, type CameraPreset, type TrackId, type WorldDefinition } from '../types'
+import { WorldOcean } from './WorldOcean'
 import { createWorld, getWorld, prewarmWorld, WORLDS } from '../worlds/registry'
 import type { ExploreSpot, WorldPlugin } from '../worlds/WorldInterface'
 import { AlbumStand } from './AlbumStand'
@@ -55,6 +56,7 @@ export interface PlayerState {
   remaining: number
   camera: CameraPreset
   quality: RenderQuality
+  stageMode: StageMode
   exploreMode: boolean
   exploreSpots: readonly ExploreSpot[]
   exploreSpot: number
@@ -118,6 +120,8 @@ export class SceneApp {
   private cameraMove?: { time: number; position: Vector3; target: Vector3 }
   private quality: RenderQuality = 'ultra'
   private heroFov = 34
+  private stageMode: StageMode = 'world'
+  private readonly ocean = new WorldOcean()
   private shadowFrame = 0
   private shadowsDirty = true
   private readonly errors: string[] = []
@@ -136,7 +140,7 @@ export class SceneApp {
     })
     if (!context) throw new Error('This player requires WebGL2.')
     this.canvas.className = 'stage'
-    this.canvas.setAttribute('aria-label', 'Interactive 3D turntable. Drag to orbit and scroll to zoom.')
+    this.canvas.setAttribute('aria-label', 'Interactive 3D world. Drag to orbit and scroll to zoom.')
     this.renderer = new WebGLRenderer({ canvas: this.canvas, context })
     this.renderer.outputColorSpace = SRGBColorSpace
     this.renderer.toneMapping = ACESFilmicToneMapping
@@ -191,9 +195,12 @@ export class SceneApp {
     this.world.build(this.turntable.island)
     this.atmosphere.root.traverse(child=>child.layers.set(ATMOSPHERE_LAYER))
     this.turntable.island.add(this.atmosphere.root)
+    this.turntable.island.add(this.ocean.worldExtension)
+    this.ocean.configure(this.current)
     this.interaction = new WorldInteraction(this.canvas,this.camera,this.turntable.island,hit=>{
       void this.audio.playSfx(hit.kind)
       this.world.onInteract?.(hit)
+      if (this.stageMode === 'world') this.ocean.disturb(hit.localPoint)
       this.shadowsDirty=true
     })
     this.world.update(0, 0, 1, SILENCE)
@@ -216,6 +223,7 @@ export class SceneApp {
     this.resizeObserver = new ResizeObserver(this.resize)
     this.resizeObserver.observe(this.mount)
     window.addEventListener('resize', this.resize)
+    this.applyStage()
     this.resize()
     this.placeCamera(this.preset)
     this.bindTonearm()
@@ -245,7 +253,7 @@ export class SceneApp {
     const previousAspect = this.camera.aspect
     this.camera.aspect = width / height
     const portrait = portraitScale(this.camera.aspect)
-    this.heroFov = MathUtils.radToDeg(2 * Math.atan(Math.tan(MathUtils.degToRad(17)) * portrait ** 0.45))
+    this.heroFov = MathUtils.radToDeg(2 * Math.atan(Math.tan(MathUtils.degToRad(this.stageMode === 'world' ? 14.5 : 17)) * portrait ** 0.45))
     if (!this.explore.ownsCamera) {
       this.camera.fov = this.heroFov
       const distance = (portrait / portraitScale(previousAspect)) ** 0.55
@@ -292,7 +300,7 @@ export class SceneApp {
       this.preset = 'hero'
       this.explore.exit()
     }
-    this.canvas.setAttribute('aria-label', enabled ? '微缩世界。WASD 漫步，拖拽环顾，滚轮调高。' : 'Interactive 3D turntable. Drag to orbit and scroll to zoom.')
+    this.canvas.setAttribute('aria-label', enabled ? '微缩世界。WASD 漫步，拖拽环顾，滚轮调高。' : 'Interactive 3D world. Drag to orbit and scroll to zoom.')
     this.shadowsDirty = true
     this.onState(this.state)
   }
@@ -302,17 +310,56 @@ export class SceneApp {
     this.onState(this.state)
   }
 
+  private applyStage() {
+    const world = this.stageMode === 'world'
+    const { island, record, root } = this.turntable
+    if (world) {
+      this.scene.add(island)
+      island.position.x = root.position.x
+      island.position.z = root.position.z
+      this.rotation = 0
+      this.turntable.updateSpin(0)
+    } else {
+      record.add(island)
+      island.position.x = island.position.z = 0
+    }
+    root.visible = this.album.root.visible = !world
+    this.backdrop.setDeskVisible(!world)
+    this.ocean.worldExtension.visible = world
+    this.world.setBoundless?.(world)
+    this.controls.minDistance = world ? 1.6 : 2
+    this.controls.maxDistance = world ? 14 : 16
+    this.shadowsDirty = true
+  }
+
+  setStageMode(mode: StageMode) {
+    if ((mode !== 'world' && mode !== 'vinyl') || mode === this.stageMode) return
+    this.stageMode = mode
+    this.interaction.reset()
+    this.applyStage()
+    this.resize()
+    if (!this.explore.ownsCamera) this.setCameraPreset(this.preset)
+    else this.onState(this.state)
+  }
+
   getRenderInfo() {
     return {
       pixelRatio: this.renderer.getPixelRatio(), samples: this.composer.readBuffer.samples,
       shadowMapSize: this.key.shadow.mapSize.x, width: this.canvas.width, height: this.canvas.height,
-      fps: this.fps, exploreMode: this.explore.active, quality: this.quality,
+      fps: this.fps, exploreMode: this.explore.active, quality: this.quality, stageMode: this.stageMode,
     }
   }
 
   private cameraTarget(preset: CameraPreset): [Vector3, Vector3] {
     const [position, focus] = views[preset]
     const distance = portraitScale(this.camera.aspect) ** 0.55
+    if (this.stageMode === 'world' && preset === 'hero') {
+      const dragon = this.current.musicProfile?.style === 'dragon'
+      const clearance = MathUtils.clamp(170 / this.mount.clientHeight, .12, .32)
+      const target = new Vector3(.63, (dragon ? 1.25 : 1.04) - clearance*1.23, .09)
+      const offset = dragon ? new Vector3(-1.68, 2.14, 4.36) : new Vector3(.58, 1.92, 3.96)
+      return [target.clone().addScaledVector(offset, distance*(1.01+clearance)), target]
+    }
     return [focus.clone().add(position.clone().sub(focus).multiplyScalar(distance)), focus]
   }
 
@@ -352,6 +399,7 @@ export class SceneApp {
     this.canvas.addEventListener('pointerup', (event) => {
       if (this.explore.ownsCamera) return
       if (!event.isPrimary || event.button !== 0 || origin.distanceTo(viewport.set(event.clientX, event.clientY)) > 7) return
+      if (this.stageMode === 'world') return
       if (this.showcase) { this.setPlaying(true); return }
       const { left, top, width, height } = this.canvas.getBoundingClientRect()
       viewport.set((event.clientX - left) / width * 2 - 1, 1 - (event.clientY - top) / height * 2)
@@ -431,11 +479,17 @@ export class SceneApp {
       this.world.dispose()
       this.world = createWorld(world, this.workshopFallback)
       this.world.build(this.turntable.island)
+      this.world.setBoundless?.(this.stageMode === 'world')
+      this.ocean.configure(world)
       this.album.setTrack(world.track, world.cover)
       this.turntable.select(world)
       this.audio.switchTrack(world.track, world.musicProfile)
     }
     this.current = world
+    if (this.stageMode === 'world' && !this.explore.ownsCamera && this.preset === 'hero') {
+      this.cameraMove = undefined
+      this.placeCamera(this.preset)
+    }
     this.timelineGrowth = false
     this.seekPreview = undefined
     this.worldTime = 0
@@ -541,6 +595,7 @@ export class SceneApp {
   }
 
   setRotationDeg(value: number) {
+    if (this.stageMode === 'world') return
     if (!Number.isFinite(value)) return
     this.rotation = MathUtils.degToRad(value) % TAU
     this.rotationOverride = true
@@ -609,7 +664,7 @@ export class SceneApp {
       track: this.track, pendingTrack: this.next?.track ?? this.transition?.to.track.id ?? null,
       playing: this.requestedPlay, position: this.seekPreview?.position ?? this.audio.position, duration: this.audio.duration,
       localName: this.audio.name, reactive: this.reactive, recording: this.recorder.active,
-      remaining: this.recorder.remaining, camera: this.preset, quality: this.quality,
+      remaining: this.recorder.remaining, camera: this.preset, quality: this.quality, stageMode: this.stageMode,
       exploreMode: this.explore.active, exploreSpots: this.explore.spots, exploreSpot: this.explore.spotIndex,
     }
   }
@@ -673,7 +728,7 @@ export class SceneApp {
     this.updateTimelineGrowth()
     const measured = this.audio.sample(dt)
     const audio = this.reactive ? measured : SILENCE
-    if (!this.rotationOverride && (this.showcase || this.requestedPlay || this.transition)) {
+    if (this.stageMode === 'vinyl' && !this.rotationOverride && (this.showcase || this.requestedPlay || this.transition)) {
       this.rotation = (this.rotation + dt * (0.232 + audio.mid * 0.021) * (0.30 + 0.70 * this.cue) * (1 - this.explore.immersion)) % TAU
     }
     this.turntable.updateSpin(this.rotation)
@@ -697,8 +752,9 @@ export class SceneApp {
     if(!this.transition) this.backdrop.applyTheme(sky,sky,1)
     this.backdrop.mood(this.skyTint,this.moodWeight,this.density)
     this.atmosphere.root.rotation.y=-this.turntable.record.rotation.y
-    this.atmosphere.update(this.elapsed,this.visibleGrowth,audio,this.current.musicProfile?.style==='dragon',this.key.color,this.density)
+    this.atmosphere.update(this.elapsed,this.visibleGrowth,audio,this.current.musicProfile?.style==='dragon',this.key.color,this.density,this.stageMode==='world')
     this.backdrop.update(this.elapsed, audio, this.explore.immersion)
+    if (this.stageMode === 'world') this.ocean.update(this.elapsed, this.visibleGrowth, this.skyTint, this.moodWeight)
     if (this.explore.ownsCamera) {
       this.explore.update(dt, this.returnCamera, this.heroFov)
       if (!this.explore.ownsCamera) {

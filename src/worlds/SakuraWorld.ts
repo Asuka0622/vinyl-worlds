@@ -7,7 +7,7 @@ import { archedBridge, gardenLantern, teaDoorX, teaPavilion, wagasa, waterBasin 
 import { floorHeight, solidBox, solidCircle } from './exploreNavigation'
 import { cherryTree, FallingPetals, PaperCrane } from './sakuraFlora'
 import { KoiSchool } from './sakuraKoi'
-import { IslandTerrain, placedRock, riverPebbles, shore, StreamWater, terrainGrasses, terrainPebbles } from './terrain'
+import { cliffLedges, IslandTerrain, placedRock, riverPebbles, shore, StreamWater, terrainGrasses, terrainPebbles } from './terrain'
 import type { ExploreObstacle, ExploreSpot, WorldPlugin } from './WorldInterface'
 
 const river = {
@@ -35,6 +35,8 @@ export class SakuraWorld implements WorldPlugin {
   private readonly cranes = [new PaperCrane(false), new PaperCrane(true)]
   private readonly petals = new FallingPetals(250, 420)
   private readonly undergrowth = new Group()
+  setBoundless(enabled:boolean) { this.koi.openWater=enabled }
+  onInteract(hit:import('../engine/WorldInteraction').WorldHit) { this.koi.scatter(hit.localPoint.x,hit.localPoint.z) }
 
   private plant(prop: Object3D, x: number, z: number, start: number, end: number) {
     prop.position.set(x, this.island.height(x, z) - 0.012, z)
@@ -45,10 +47,11 @@ export class SakuraWorld implements WorldPlugin {
 
   build(group: Group) {
     this.root.name = 'Sakura tea garden'
-    tagInteractive(this.water.mesh,'water',hit=>this.koi.scatter(hit.localPoint.x,hit.localPoint.z))
+    tagInteractive(this.water.mesh,'water')
     this.koi.shoal.forEach(mesh=>tagInteractive(mesh,'creature',hit=>this.koi.scatter(hit.localPoint.x,hit.localPoint.z)))
     groundProp(this.companion,'tree',.14)
     this.undergrowth.add(
+      cliffLedges(this.island,314,'#736c65','#79a05a'),
       terrainPebbles(this.island, 420, 40, 92),
       riverPebbles(this.island, river, 174),
       terrainGrasses(this.island, 2200, 371, ['#778d6a', '#89a68a', '#55746a', '#9aa28a', '#507675']),
@@ -162,6 +165,7 @@ export class SakuraWorld implements WorldPlugin {
     this.petals.update(elapsed, growth, audio)
     this.cranes.forEach((crane, i) => {
       crane.update(elapsed, i, audio)
+      if(this.koi.openWater) { crane.bird.position.x*=1.48; crane.bird.position.z*=1.48; crane.bird.position.y-=.79 }
       grow(crane.bird, smooth(0.73 + i * 0.07, 1, growth))
     })
   }

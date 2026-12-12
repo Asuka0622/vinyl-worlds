@@ -311,6 +311,7 @@ export function composeWorld(id, song, features, previous, feedback) {
   turntable.clearcoat = clamp(turntable.clearcoat + (energy - .5) * .18, 0, 1)
   turntable.ornament = palette.foliage
   const [mode, width, bend] = scene.terrain
+  sky.lake = tint(sky.lake, mode === 'volcanic' ? '#35131b' : palette.water, .42)
   const track = {
     id, ...song, subtitle: scene.subtitle, roman: cleanText(song.title.toUpperCase(), 54),
     duration: energy > .72 ? 48 : 44, accent: palette.accent,

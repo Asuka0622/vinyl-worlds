@@ -5,6 +5,7 @@ import type { ExploreSpot } from '../worlds/WorldInterface'
 import { AIStudioModal, type StudioActions } from './AIStudioModal'
 
 interface Actions {
+  stage(mode: PlayerState['stageMode']): void
   select(id: TrackId): void
   play(): void
   previewSeek(seconds: number): void
@@ -75,6 +76,8 @@ export class PlayerHUD {
   private readonly play = tool('play', 'Play')
   private readonly explorePlay = tool('play', '播放')
   private readonly quality: HTMLButtonElement
+  private readonly stage: HTMLButtonElement
+  private readonly thumbnail = new Image()
   private readonly enter: HTMLButtonElement
   private readonly exit: HTMLButtonElement
   private readonly exploreBar = document.createElement('section')
@@ -108,7 +111,8 @@ export class PlayerHUD {
     const wordmark = document.createElement('div')
     wordmark.className = 'wordmark'
     wordmark.innerHTML = icon('disc') + '<span>Vinyl Worlds <small lang="zh">音境黑胶</small></span>'
-    this.chrome.append(wordmark)
+    this.stage = textButton('mode-button stage-toggle', '🌌 世界舞台', () => actions.stage(this.state?.stageMode === 'world' ? 'vinyl' : 'world'))
+    this.chrome.append(wordmark, this.stage)
 
     this.dock.className = 'player-dock'
     this.dock.setAttribute('aria-label', 'Record player controls')
@@ -123,7 +127,9 @@ export class PlayerHUD {
     this.name.className = 'track-name'
     this.subtitle.className = 'track-subtitle'
     now.append(this.name, this.subtitle)
-    transport.append(this.play, now)
+    this.thumbnail.className = 'stage-cover'
+    this.thumbnail.alt = ''
+    transport.append(this.play, this.thumbnail, now)
 
     const utilities = document.createElement('div')
     utilities.className = 'utilities'
@@ -456,6 +462,7 @@ export class PlayerHUD {
   private paintTrack(state: PlayerState) {
     const track = this.records.get(state.track)?.world.track
     if (!track) return
+    this.thumbnail.src = albumThumbnail(track, this.records.get(state.track)?.world.cover)
     this.name.textContent = state.localName ?? track.title
     this.name.title = state.localName ?? track.title
     this.subtitle.textContent = track.subtitle
@@ -485,6 +492,14 @@ export class PlayerHUD {
   }
 
   update(state: PlayerState) {
+    if (this.state?.stageMode !== state.stageMode) {
+      const world = state.stageMode === 'world'
+      this.thumbnail.hidden = !world
+      this.stage.textContent = world ? '🌌 世界舞台' : '💿 黑胶唱机'
+      this.stage.title = world ? '切换到黑胶唱机' : '切换到世界舞台'
+      this.stage.setAttribute('aria-label', this.stage.title)
+      this.exit.textContent = world ? '返回世界全景' : '返回黑胶全景'
+    }
     if (!this.state || this.state.track !== state.track || this.state.localName !== state.localName) this.paintTrack(state)
     if (this.state?.playing !== state.playing) {
       const label = state.playing ? 'Pause' : 'Play'

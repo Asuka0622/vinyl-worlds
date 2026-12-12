@@ -114,7 +114,7 @@ export function cherryTree(seed: number, flowers: number, options?: { sweep?: bo
     vertexColors: true, side: DoubleSide, color: '#ffffff', roughness: 0.82,
     emissive: '#bc789f', emissiveIntensity: 0.12,
   })
-  const bounce = options?.bounce
+  const bounce = options?.bounce ?? {position:{value:new Vector3()},strength:{value:0}}
   if (bounce) {
     petalMaterial.onBeforeCompile = (shader) => {
       shader.uniforms.uShojiPosition = bounce.position
@@ -128,6 +128,9 @@ export function cherryTree(seed: number, flowers: number, options?: { sweep?: bo
         uniform float uShojiStrength;
       ` + shader.fragmentShader.replace('#include <emissivemap_fragment>', /* glsl */ `
         #include <emissivemap_fragment>
+        vec3 backlight = normalize(mat3(viewMatrix)*vec3(.49,.65,-.83));
+        float rim = pow(1.-abs(clamp(dot(normal,normalize(vViewPosition)),-1.,1.)),2.);
+        totalEmissiveRadiance += vec3(1.,.61,.24)*(.18+rim)*max(0.,dot(-normal,backlight))*.68;
         vec3 toShoji = uShojiPosition - vBlossomWorld;
         float height = -toShoji.y;
         float spill = exp(-dot(toShoji,toShoji)*1.26) * smoothstep(0.03,0.24,height) * (1.0-smoothstep(0.64,1.35,height));

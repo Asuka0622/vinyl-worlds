@@ -1,5 +1,6 @@
 export type BuiltinTrackId = 'sakura' | 'jiangnan' | 'sea-train' | 'dragon-palace'
 export type TrackId = string
+export type StageMode = 'world' | 'vinyl'
 export type CameraPreset = 'hero' | 'closeup' | 'top' | 'bridge'
 
 export interface AudioFeatures {

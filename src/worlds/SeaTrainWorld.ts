@@ -428,6 +428,8 @@ function steam() {
 }
 
 export class SeaTrainWorld implements WorldPlugin {
+  private readonly causeway = new Group()
+  setBoundless(enabled:boolean) { this.causeway.visible=enabled }
   private readonly root = new Group()
   private readonly surface = seaMirror()
   private readonly tracks = submergedRails()
@@ -448,6 +450,12 @@ export class SeaTrainWorld implements WorldPlugin {
 
   build(group: Group) {
     this.root.name = 'Sea Train and bathhouse'
+    const rails=new Group(), steel=physical('#b6a28d',.25,.72,.52), timber=standard('#443c42')
+    for(const side of [-1,1]) rails.add(box(.012,.014,24,steel,side*.065,.061,-12))
+    for(let index=0;index<200;index++) rails.add(box(.19,.013,.034,timber,0,.052,-index*.12))
+    this.causeway.add(batchStatic(rails))
+    this.causeway.position.set(trackRadius,0,0)
+    this.root.add(this.causeway)
     this.inn.building.position.set(-0.075, 0.052, -0.157)
     this.inn.building.rotation.y = -0.12
     this.crossing.position.set(-0.068, 0.093, 0.598)

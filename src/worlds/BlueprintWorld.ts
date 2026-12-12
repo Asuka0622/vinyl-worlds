@@ -34,6 +34,7 @@ export class BlueprintWorld implements WorldPlugin {
   private orbiters?: ReturnType<typeof worldOrbiters>
   private disposed = false
   private fish?:FishSchool
+  setBoundless(enabled:boolean) { if(this.fish) this.fish.openWater=enabled }
 
   constructor(private readonly blueprint: WorldBlueprint) {
     const { seed, palette } = blueprint
@@ -57,6 +58,7 @@ export class BlueprintWorld implements WorldPlugin {
     const { seed, palette } = blueprint
     const rng = random(seed)
     if (blueprint.version === 1 || blueprint.terrain.mode === 'island') {
+      if(blueprint.version===1) vegetation.add(cliffLedges(terrain,seed,palette.rim,palette.ground))
       vegetation.add(terrainGrasses(terrain, 760, seed, [palette.ground, palette.accent]))
     }
     if (blueprint.version === 2) {
