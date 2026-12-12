@@ -1,0 +1,26 @@
+{
+  "name": "vinyl-diorama-player",
+  "version": "1.0.0",
+  "description": "Vinyl Worlds, a real-time musical miniature player",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "dev:all": "node scripts/dev.mjs",
+    "build": "vite build",
+    "preview": "vite preview",
+    "server": "node server/index.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  }
+}

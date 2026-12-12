@@ -1,0 +1,16 @@
+node_modules/
+dist/
+data/
+ref/
+qa_r1/
+qa_r2/
+qa_r3/
+qa_r4/
+DIRECTOR_*.md
+r*_report.txt
+.tmp/
+*.log
+.DS_Store
+Thumbs.db
+.env
+.env.*
