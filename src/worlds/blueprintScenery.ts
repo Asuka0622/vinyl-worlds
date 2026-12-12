@@ -6,6 +6,8 @@ import {
 import { batchStatic, box, grow, paintVertices, physical, random, smooth, standard, surface, TAU } from '../engine/geometry'
 import { ATMOSPHERE_LAYER, mirrorVertex, PlanarMirror } from '../engine/PlanarMirror'
 import { surfaceDetail } from '../engine/surfaceDetail'
+import { cylinder } from '../engine/geometry'
+import { tagInteractive } from '../engine/WorldInteraction'
 import type { AudioFeatures, BlueprintV2 } from '../types'
 import { curveMesh } from './architecture'
 import { walkableFloor } from './exploreNavigation'
@@ -151,6 +153,7 @@ function driftingLanterns(root: Group, count: number, seed: number, tint: string
   const rng = random(seed)
   const lights = Array.from({ length: count }, () => {
     const mesh = spiritLantern(tint)
+    tagInteractive(mesh,'lantern')
     mesh.traverse((part) => part.layers.set(ATMOSPHERE_LAYER))
     root.add(mesh)
     return { mesh, angle: rng() * TAU, depth: rng(), speed: .15 + rng() * .17 }
@@ -265,6 +268,7 @@ export function worldOrbiters(root: Group, blueprint: BlueprintV2, terrain: Isla
   if (atmosphere.orbiters === 'sky-lanterns') return driftingLanterns(root, 4, seed ^ 781, palette.glow, true)
   if (atmosphere.orbiters === 'boat') {
     const boat = sampan()
+    tagInteractive(boat,'boat')
     root.add(boat)
     return (time, growth, audio) => {
       const a = time * .43
@@ -299,12 +303,15 @@ export function worldOrbiters(root: Group, blueprint: BlueprintV2, terrain: Isla
     }
     const track = batchStatic(rails)
     const cars = [trainCar(true), trainCar(false)]
+    let phase=0, last=0, surge=0
+    cars.forEach(car=>tagInteractive(car,'train',()=>{surge=1.3}))
     root.add(track, ...cars)
     return (time, growth, audio) => {
       track.visible = growth > .47
       track.scale.y = smooth(.33, .91, growth)
+      const delta=Math.max(0,time-last);last=time;phase+=delta*surge;surge=Math.max(0,surge-delta)
       cars.forEach((car, i) => {
-        const a = time * .51 - i * .39
+        const a = time * .51 + phase - i * .39
         car.position.set(Math.cos(a) * r, railY + Math.sin(time * 5 + i) * .0014 + audio.beat * .002, Math.sin(a) * r)
         car.rotation.y = -a
         grow(car, smooth(.55, .96, growth) * .79)
@@ -382,21 +389,26 @@ export function obsidianSpire(accent: string, glow: string, seed: number) {
     [.11, -.05, .078, .39, -.15, .19],
   ] as const
   for (const [x, z, r, h, rx, rz] of spires) {
-    const cone = new Mesh(new ConeGeometry(r, h, 6, 3), rockMat)
-    cone.position.set(x, h * .46, z)
-    cone.rotation.set(rx + (rng() - .5) * .08, rng() * TAU, rz + (rng() - .5) * .08)
-    cone.castShadow = cone.receiveShadow = true
-    group.add(cone)
-    // Glowing magma fissure strip along the spire
-    const seam = new Mesh(new ConeGeometry(r * .32, h * .78, 4), lavaMat)
-    seam.position.set(x * .92, h * .38, z + r * .42)
-    seam.rotation.copy(cone.rotation)
-    group.add(seam)
+    const cluster=new Group();cluster.position.set(x,0,z);cluster.rotation.set(rx,rng()*TAU,rz)
+    for(let index=0;index<7;index++) {
+      const angle=index*TAU/6, height=index?h*(.39+rng()*.49):h
+      const shaft=new Group()
+      if(index) shaft.position.set(Math.cos(angle)*r*.72,0,Math.sin(angle)*r*.72)
+      shaft.add(cylinder(r*.43,height*.56,rockMat,height*.28,6),cylinder(r*.377,.013,lavaMat,height*.56,6),cylinder(r*.404,height*.44,rockMat,height*.78+.008,6))
+      shaft.add(box(.005,height*.48,.006,lavaMat,0,height*.32,r*.43))
+      cluster.add(shaft)
+    }
+    group.add(cluster)
   }
+  for(let index=0;index<21;index++) {
+    const chip=new Mesh(new IcosahedronGeometry(.022+rng()*.037),rockMat)
+    chip.position.set(Math.sin(index*2.4)*.19,.021,Math.cos(index*2.4)*.19);group.add(chip)
+  }
+  const basalt=batchStatic(group)
   const light = new PointLight(glow, .85, 1.35, 2)
   light.position.set(0, .28, .08)
-  group.add(light)
-  return group
+  basalt.add(light)
+  return basalt
 }
 
 export function fireBrazier(glow: string) {
@@ -406,6 +418,17 @@ export function fireBrazier(glow: string) {
   bowl.position.y = .145
   bowl.castShadow = true
   group.add(bowl)
+  const bronze=physical('#bf7943',.35,.81,.32)
+  const hardware=new Group()
+  hardware.add(cylinder(.09,.028,iron,.014,8),cylinder(.075,.012,bronze,.033,8),cylinder(.093,.011,bronze,.174,12))
+  for(const side of [-1,1]) {
+    const handle=new Mesh(new TorusGeometry(.026,.005,6,14),bronze);handle.position.set(side*.094,.148,0);hardware.add(handle)
+  }
+  for(let index=0;index<12;index++) {
+    const angle=index*TAU/12,flute=box(.007,.068,.008,bronze,.071*Math.sin(angle),.145,.071*Math.cos(angle))
+    flute.rotation.set(.49,angle,0,'YXZ');hardware.add(flute)
+  }
+  group.add(batchStatic(hardware))
   for (let i = 0; i < 3; i++) {
     const a = i * TAU / 3
     const leg = new Mesh(new CylinderGeometry(.011, .014, .15, 6), iron)
@@ -439,6 +462,15 @@ export function fireBrazier(glow: string) {
   flames.add(f1, f2, f3)
   group.add(flames)
   group.userData.flameGroup = flames
+  const sparks=new InstancedMesh(new OctahedronGeometry(.004),innerMat,15);sparks.frustumCulled=false;group.add(sparks)
+  group.userData.animate=(time:number)=>{
+    flames.rotation.z=.13*Math.sin(time*7)
+    for(let index=0;index<15;index++) {
+      const phase=(time*.86+index*.613)%1
+      dummy.position.set(.05*Math.cos(index+phase*4),.216+phase*.28,.04*Math.sin(index));dummy.scale.set(1-phase,2*(1-phase),1-phase);dummy.updateMatrix();sparks.setMatrixAt(index,dummy.matrix)
+    }
+    sparks.instanceMatrix.needsUpdate=true
+  }
 
   const light = new PointLight(glow, 1.35, 1.65, 2)
   light.position.y = .29
@@ -449,7 +481,7 @@ export function fireBrazier(glow: string) {
 export function neonTower(accent: string, roof: string, glow: string, seed: number) {
   const rng = random(seed)
   const group = new Group()
-  const bodyMat = physical(roof || '#1b2038', .32, .45, .75)
+  const bodyMat = surfaceDetail(physical(roof || '#1b2038', .24, .45, .85),'tile',.36)
   const winA = new MeshBasicMaterial({ color: new Color(accent).multiplyScalar(1.85) })
   const winB = new MeshBasicMaterial({ color: new Color(glow).multiplyScalar(1.95) })
   const towers = [
@@ -461,12 +493,19 @@ export function neonTower(accent: string, roof: string, glow: string, seed: numb
     const b = box(w, h, d, bodyMat, x, h / 2, z)
     b.castShadow = b.receiveShadow = true
     group.add(b)
-    // Glowing horizontal neon window bands
+    group.add(box(w*.76,.064,d*.74,bodyMat,x,h+.031,z),box(w*.54,.042,d*.52,bodyMat,x,h+.082,z))
+    for(let vent=-2;vent<=2;vent++) group.add(box(.006,.015,d*.38,bodyMat,x+vent*.012,h+.109,z))
+    for(const side of [-1,1]) {
+      group.add(box(.008,h*.31,.008,winA,x+side*w*.48,h+.022,z-d*.46))
+      group.add(box(.023,h*.47,.009,winB,x+side*w*.38,h*.64,z+d*.56))
+      for(let glyph=0;glyph<6;glyph++) group.add(box(.016,.007,.011,bodyMat,x+side*w*.38,h*(.46+.064*glyph),z+d*.58))
+    }
+    group.add(box(w,.008,.008,winA,x,h*1.155+.022,z-d*.46))
     const rows = Math.max(3, Math.floor(h / .08))
     for (let r = 1; r < rows; r++) {
       if (rng() < .2) continue
-      const strip = box(w * 1.02, .018, d * 1.02, r % 2 ? winA : winB, x, r * .072, z)
-      group.add(strip)
+      for(let bay=-2;bay<=2;bay++) for(const side of [-1,1]) if(rng()>.23) group.add(box(w*.13,.024,.006,r%2?winA:winB,x+bay*w*.17,r*.072,z+side*d*.5))
+      group.add(box(w*1.074,.009,d*1.086,bodyMat,x,r*.072+.019,z))
     }
   }
   // Rooftop antenna + glowing beacon
@@ -477,8 +516,7 @@ export function neonTower(accent: string, roof: string, glow: string, seed: numb
   group.add(mast, tip)
   const light = new PointLight(accent, 1.05, 1.45, 2)
   light.position.set(0, .52, .14)
-  group.add(light)
-  return group
+  const block=batchStatic(group);block.add(light);return block
 }
 
 export function lighthouse(accent: string, glow: string) {
@@ -500,9 +538,26 @@ export function lighthouse(accent: string, glow: string) {
   gallery.position.y = .655
   const lantern = new Mesh(new CylinderGeometry(.056, .056, .085, 12), new MeshBasicMaterial({ color: new Color(glow).multiplyScalar(2.1) }))
   lantern.position.y = .708
-  const dome = new Mesh(new ConeGeometry(.072, .078, 12), dark)
+  const copper=physical('#aa623b',.32,.73,.54)
+  const dome = new Mesh(new ConeGeometry(.072, .078, 12), copper)
   dome.position.y = .785
   group.add(gallery, lantern, dome)
+  const masonry=new Group()
+  for(let level=0;level<20;level++) masonry.add(cylinder(.107-level*.0022,.003,rock,.091+level*.028,16))
+  for(let index=0;index<14;index++) {
+    const angle=index*TAU/14
+    const post=cylinder(.003,.055,dark,.687,5);post.position.set(.088*Math.sin(angle),.687,.088*Math.cos(angle));masonry.add(post)
+    const pane=cylinder(.003,.089,copper,.71,5);pane.position.set(.057*Math.sin(angle),.71,.057*Math.cos(angle));masonry.add(pane)
+    const stone=new Mesh(new IcosahedronGeometry(.049+index%3*.011),rock);stone.position.set(.164*Math.sin(angle),.039,.164*Math.cos(angle));masonry.add(stone)
+  }
+  for(const height of [.683,.711,.745]) {
+    const rail=new Mesh(new TorusGeometry(height===.745?.062:.089,.003,5,24),dark);rail.rotation.x=Math.PI/2;rail.position.y=height;masonry.add(rail)
+  }
+  for(let step=0;step<5;step++) masonry.add(box(.085,.022,.037,white,0,.011+step*.019,.249-step*.032))
+  const arch=new Mesh(new CircleGeometry(.03,16),dark);arch.position.set(0,.169,.106)
+  masonry.add(arch,box(.06,.084,.014,dark,0,.128,.1),cylinder(.006,.063,copper,.837,6))
+  for(let index=0;index<6;index++) masonry.add(cylinder(.058,.003,lantern.material,.675+index*.012,20))
+  group.add(batchStatic(masonry))
 
   const beamGroup = new Group()
   beamGroup.position.y = .708
@@ -538,6 +593,8 @@ export function clocktower(roof: string, glow: string) {
   const finial = new Mesh(new CylinderGeometry(.004, .009, .10, 6), gold)
   finial.position.y = 1.09
   group.add(shaft, belfry, spire, finial)
+  const details=new Group(), hands:Group[]=[]
+  for(const height of [.04,.16,.51,.557,.699]) details.add(box(.246,.018,.246,slate,0,height,0))
   for (let i = 0; i < 4; i++) {
     const a = i * Math.PI / 2
     const dial = new Mesh(new CircleGeometry(.066, 18), faceMat)
@@ -547,7 +604,25 @@ export function clocktower(roof: string, glow: string) {
     rim.position.copy(dial.position)
     rim.rotation.y = a
     group.add(dial, rim)
+    const facade=new Group();facade.rotation.y=a;details.add(facade)
+    facade.add(box(.037,.74,.043,stone,.103,.37,.102))
+    const peak=new Mesh(new ConeGeometry(.036,.146,5),slate);peak.position.set(.103,.805,.102);facade.add(peak)
+    const rib=box(.008,.397,.008,gold,0,.881,.059);rib.rotation.x=-.317;facade.add(rib)
+    for(const offset of [-.046,0,.046]) {
+      const point=new Mesh(new ConeGeometry(.017,.067,4),faceMat);point.position.set(offset,.434,.102)
+      facade.add(box(.024,.215,.006,faceMat,offset,.302,.101),point,box(.004,.23,.008,slate,offset,.309,.106))
+    }
+    for(let tick=0;tick<12;tick++) {
+      const turn=tick*TAU/12,marker=box(.004,.01,.004,slate,.055*Math.sin(turn),.63+.055*Math.cos(turn),.119)
+      marker.rotation.z=-turn;facade.add(marker)
+    }
+    const clock=new Group();clock.position.copy(dial.position);clock.rotation.y=a;group.add(clock)
+    for(const length of [.032,.051]) {
+      const pivot=new Group();pivot.add(box(.006,length,.004,slate,0,length*.5,.006));clock.add(pivot);hands.push(pivot)
+    }
   }
+  group.add(batchStatic(details))
+  group.userData.animate=(time:number)=>hands.forEach((hand,index)=>{hand.rotation.z=index%2?-time*.68:1.22-time*.68/12})
   const light = new PointLight(glow, 1.0, 1.45, 2)
   light.position.set(0, .63, .16)
   group.add(light)
@@ -560,6 +635,7 @@ export function crystalMonolith(accent: string, glow: string, seed: number) {
   const crystal = physical(accent, .14, .18, .92)
   crystal.emissive = new Color(glow)
   crystal.emissiveIntensity = .72
+  crystal.transparent=true;crystal.opacity=.84
   const body = new Mesh(new OctahedronGeometry(.13, 0), crystal)
   body.scale.set(.75, 2.75, .75)
   body.position.y = .40
@@ -579,6 +655,19 @@ export function crystalMonolith(accent: string, glow: string, seed: number) {
   ringGroup.add(ring)
   group.add(ringGroup)
   group.userData.ringGroup = ringGroup
+  const alloy=physical('#d4a759',.23,.84,.5)
+  const inner=new Mesh(new TorusGeometry(.158,.008,8,48),alloy);inner.position.y=.42;group.add(inner)
+  const outer=new Mesh(new TorusGeometry(.199,.005,7,48),alloy);outer.rotation.x=1.23;ringGroup.add(outer)
+  const shards=new Group()
+  for(let index=0;index<11;index++) {
+    const angle=index*TAU/11, shard=new Mesh(new OctahedronGeometry(.041),plinth.material)
+    shard.scale.y=1.5+rng()*2.4;shard.position.set(.136*Math.sin(angle),.144,.136*Math.cos(angle));shard.rotation.set(.44,angle,.12,'YXZ');shards.add(shard)
+  }
+  const debris=batchStatic(shards);group.add(debris)
+  group.userData.animate=(time:number,audio:AudioFeatures)=>{
+    inner.rotation.set(.82,-time*1.29,.58,'YXZ');inner.scale.setScalar(1+audio.beat*.18)
+    debris.position.y=.023*Math.sin(time*2);debris.rotation.y=time*.17;body.rotation.y=time*.48;body.position.y=.42+.037*Math.cos(time*2)
+  }
   const light = new PointLight(glow, 1.15, 1.55, 2)
   light.position.y = .44
   group.add(light)
@@ -595,18 +684,73 @@ export function alpineCabin(roof: string, glow: string) {
   body.castShadow = body.receiveShadow = true
   const porch = box(.36, .035, .34, timber, 0, .02, .03)
   const chimney = box(.068, .28, .068, stone, .11, .28, -.06)
-  const roofMesh = new Mesh(new ConeGeometry(.275, .17, 4), roofMat)
-  roofMesh.rotation.y = Math.PI / 4
-  roofMesh.scale.set(1.08, 1, .92)
-  roofMesh.position.y = .31
-  roofMesh.castShadow = true
-  group.add(porch, body, chimney, roofMesh)
+  group.add(porch, body, chimney,box(.357,.054,.286,stone,0,.027,0),box(.082,.023,.082,stone,.11,.425,-.06))
+  for(let row=0;row<9;row++) {
+    const height=.058+row*.021
+    for(const side of [-1,1]) {
+      const log=cylinder(.013,.376,timber,height,8);log.rotation.z=Math.PI/2;log.position.z=side*.128
+      const cross=cylinder(.013,.304,timber,height+.009,8);cross.rotation.x=Math.PI/2;cross.position.x=side*.166
+      group.add(log,cross)
+      const tile=box(.039,.015,.369,roofMat,side*(.016+row*.024),.387-row*.018,0);tile.rotation.z=-side*.635;group.add(tile)
+    }
+    group.add(box(.338-row*.037,.019,.258,timber,0,.237+row*.016,0))
+  }
+  for(const side of [-1,1]) {
+    for(let index=0;index<6;index++) {
+      const rafter=box(.27,.018,.015,timber,side*.107,.296,index*.071-.177);rafter.rotation.z=-side*.635;group.add(rafter)
+      group.add(box(.009,.061,.009,timber,side*(.059+index*.021),.066,.193))
+    }
+    group.add(box(.121,.01,.013,timber,side*.114,.101,.193),box(.016,.22,.016,timber,side*.16,.139,.18))
+  }
   for (const x of [-.085, .085]) {
-    group.add(box(.068, .068, .012, warm, x, .145, .131))
+    group.add(box(.068,.068,.012,warm,x,.145,.144),box(.006,.078,.007,timber,x,.145,.153),box(.078,.006,.007,timber,x,.145,.153))
   }
   group.add(box(.052, .11, .012, timber, 0, .09, .132))
   const light = new PointLight(glow, 1.1, 1.5, 2)
   light.position.set(0, .16, .20)
-  group.add(light)
+  const chalet=batchStatic(group)
+  const smoke=new InstancedMesh(new IcosahedronGeometry(.019,1),new MeshBasicMaterial({color:'#e2e5ed',transparent:true,opacity:.21,depthWrite:false}),8)
+  smoke.frustumCulled=false;smoke.raycast=()=>{};chalet.add(light,smoke)
+  chalet.userData.animate=(time:number)=>{
+    for(let index=0;index<8;index++) {
+      const phase=(time*.37+index/8)%1
+      dummy.position.set(.11+phase*.13+.021*Math.sin(index+time),.446+phase*.32,-.06);dummy.scale.setScalar(.24+Math.sin(phase*Math.PI)*1.54);dummy.updateMatrix();smoke.setMatrixAt(index,dummy.matrix)
+    }
+    smoke.instanceMatrix.needsUpdate=true
+  }
+  return chalet
+}
+
+export function concertStage(accent:string,glow:string) {
+  const frame=new Group(), steel=surfaceDetail(physical('#181c34',.24,.69,.84),'tile',.35)
+  const led=new MeshBasicMaterial({color:new Color(accent).multiplyScalar(2.4)})
+  const trim=new MeshBasicMaterial({color:new Color(glow).multiplyScalar(1.94)})
+  frame.add(box(.86,.072,.44,steel,0,.036,0))
+  for(let index=-8;index<=8;index++) frame.add(box(.004,.003,.43,led,index*.05,.074,0))
+  for(let index=-4;index<=4;index++) frame.add(box(.84,.003,.004,trim,0,.074,index*.05))
+  for(const radius of [.288,.315,.35]) {
+    const arc=new Mesh(new TorusGeometry(radius,.009,6,48,Math.PI),radius===.315?trim:led);arc.position.set(0,.242,-.135);frame.add(arc)
+  }
+  for(let index=0;index<32;index++) {
+    const angle=index*Math.PI/31,bar=box(.077,.009,.016,steel,.319*Math.cos(angle),.242+.319*Math.sin(angle),-.135)
+    bar.rotation.z=angle+(index%2?.46:-.46);frame.add(bar)
+  }
+  for(const side of [-1,1]) {
+    frame.add(box(.113,.384,.14,steel,.353*side,.243,-.067))
+    for(let index=0;index<3;index++) {
+      const cone=new Mesh(new TorusGeometry(.039,.005,7,18),index%2?led:trim);cone.position.set(.353*side,.142+index*.11,.008);frame.add(cone)
+    }
+  }
+  const group=batchStatic(frame)
+  const beams=Array.from({length:6},(_,index)=>{
+    const beam=new Mesh(new ConeGeometry(.131,.95,14,1,true).rotateX(Math.PI).translate(0,.475,0),new MeshBasicMaterial({color:index%2?accent:glow,transparent:true,blending:AdditiveBlending,depthWrite:false,side:DoubleSide}))
+    beam.position.set((index-2.5)*.124,.076,-.045);beam.raycast=()=>{};group.add(beam);return beam
+  })
+  group.userData.animate=(time:number,audio:AudioFeatures)=>{
+    led.color.set(accent).multiplyScalar(1.6+audio.beat*2)
+    beams.forEach((beam,index)=>{
+      beam.rotation.set(.33*Math.cos(time+index),0,Math.sin(time*1.65+index)*(.59+audio.bass*.36));beam.material.opacity=.084+.16*audio.energy+.12*audio.beat
+    })
+  }
   return group
 }

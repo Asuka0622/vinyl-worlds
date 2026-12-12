@@ -16,6 +16,7 @@ interface Actions {
   explore(enabled: boolean): void
   waypoint(index: number): void
   reactive(value: boolean): void
+  mood(value:number): void
   file(file: File): void
   record(): void
   remove(id: TrackId): Promise<void>
@@ -196,7 +197,14 @@ export class PlayerHUD {
     this.enter.setAttribute('aria-label', '进入漫游')
     this.enter.title = '进入漫游 (E)'
     this.quality = textButton('mode-button quality-toggle', '超清 HD', () => actions.quality(this.state?.quality === 'ultra' ? 'balanced' : 'ultra'))
-    modes.append(this.enter, this.quality)
+    let index=0
+    const mood=textButton('mode-button',moods[0][0],()=>{
+      index=(index+1)%moods.length
+      mood.textContent=moods[index][0]
+      actions.mood(index)
+    })
+    mood.title='光照 · '+moods.map(item=>item[0]).join(' / ')
+    modes.append(this.enter, this.quality,mood)
     const timeline = document.createElement('div')
     timeline.className = 'timeline'
     this.scrub.type = 'range'
@@ -540,3 +548,4 @@ export class PlayerHUD {
     this.noticeTimer = window.setTimeout(() => { this.notice.hidden = true }, 4100)
   }
 }
+import { moods } from '../engine/AtmosphereFX'

@@ -164,7 +164,7 @@ export async function complete(provider, config, system, prompt) {
     try {
       await writeFile(input, system + '\n\n' + prompt, { mode: 0o600 })
       const args = config.cliTool === 'codex'
-        ? ['exec', '--skip-git-repo-check', '-s', 'read-only', '-o', output, '-']
+        ? ['exec', '-m', 'gpt-6.3-astra', '-c', 'model_reasoning_effort="medium"', '--skip-git-repo-check', '-s', 'read-only', '-o', output, '-']
         : ['-p', '--tools', '']
       const stdin = await open(input, 'r')
       try {

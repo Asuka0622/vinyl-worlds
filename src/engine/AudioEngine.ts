@@ -84,6 +84,32 @@ export class AudioEngine {
     return ctx
   }
 
+  async playSfx(kind:import('./WorldInteraction').InteractionKind) {
+    await this.activate()
+    const context=this.context!, bus=this.bus!, now=context.currentTime
+    const tones=kind==='tree'?[1320,1760,1980,2640]:kind==='train'?[392,494,587]:kind==='pillar'?[73,147,213,331,589,886]:kind==='water'?[790,1570]:kind==='creature'?[1175,1568,1319,1760]:kind==='fire'?[]:[294,440,883]
+    const length=kind==='pillar'?3.3:kind==='creature'?.17:kind==='water'?.4:kind==='train'?1.35:1.75
+    tones.forEach((pitch,index)=>{
+      const start=now+index*(kind==='creature'?.085:kind==='tree'?.066:.007)
+      const tone=context.createOscillator(), gain=context.createGain()
+      tone.frequency.setValueAtTime(pitch*(kind==='water'?.55:kind==='train'?.93:1),start)
+      tone.frequency.exponentialRampToValueAtTime(pitch,start+.073)
+      gain.gain.setValueAtTime(0,start)
+      gain.gain.linearRampToValueAtTime(.09/(1+index*.46),start+(kind==='train'?.2:.009))
+      gain.gain.exponentialRampToValueAtTime(.0001,start+length)
+      tone.connect(gain).connect(bus); tone.start(start); tone.stop(start+length)
+    })
+    if(kind==='water'||kind==='fire') {
+      const noise=context.createBufferSource(), filter=context.createBiquadFilter(), gain=context.createGain()
+      noise.buffer=context.createBuffer(1,Math.floor(context.sampleRate*.5),context.sampleRate)
+      const samples=noise.buffer.getChannelData(0)
+      for(let index=0;index<samples.length;index++) samples[index]=(Math.random()-.5)*(kind==='fire'&&Math.random()<.003?7:1)
+      filter.frequency.value=kind==='fire'?2100:1050
+      gain.gain.setValueAtTime(.17,now); gain.gain.exponentialRampToValueAtTime(.0001,now+(kind==='fire'?.48:.21))
+      noise.connect(filter).connect(gain).connect(bus); noise.start()
+    }
+  }
+
   async activate() {
     const context = this.createContext()
     if (context.state === 'running') return

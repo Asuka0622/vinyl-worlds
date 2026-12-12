@@ -1,9 +1,11 @@
 import {
+  Group,
   Color, DoubleSide, IcosahedronGeometry, InstancedMesh, Mesh, MeshStandardMaterial, Object3D,
   ShaderMaterial, SphereGeometry, Vector3, Vector4,
 } from 'three'
 import { canvas, paintVertices, physical, random, repeating, standard, surface, TAU } from '../engine/geometry'
 import { surfaceDetail } from '../engine/surfaceDetail'
+import { batchStatic, box, contactShadow, meshBatch } from '../engine/geometry'
 import type { AudioFeatures } from '../types'
 
 export interface Stream {
@@ -307,6 +309,51 @@ export function placedRock(color: string, scale: Vector3, seed: number, cap?: st
   rock.scale.copy(scale)
   rock.castShadow = rock.receiveShadow = true
   return rock
+}
+
+export function lotusCluster() {
+  const group=new Group(), pad=physical('#248269',.28,.04,.6)
+  const petals=[physical('#ee689f',.38,.02,.38),physical('#ffb4ce',.32,.02,.42),physical('#fff2de',.25,.02,.39)]
+  const heart=standard('#ffd264')
+  for(let flower=0;flower<5;flower++) {
+    const angle=flower*2.4, radius=flower?.095:0
+    const xpos=Math.sin(angle)*radius,zpos=Math.cos(angle)*radius
+    const leaf=new Mesh(surface(22,4,(u,v)=>[Math.sin(u*6)*.068*v,.006*v*v+.002*Math.sin(u*20)*v,Math.cos(u*6)*.063*v]),pad)
+    pad.side=DoubleSide;leaf.position.set(xpos,.002+flower*.001,zpos);leaf.rotation.y=angle;group.add(leaf)
+    if(flower>2) continue
+    for(let layer=0;layer<3;layer++) for(let index=0;index<8;index++) {
+      const petal=new Mesh(new SphereGeometry(1,8,5),petals[layer])
+      const turn=index*TAU/8+layer*.37, spread=.024-layer*.006
+      petal.position.set(xpos+spread*Math.sin(turn),.029+layer*.007,zpos+spread*Math.cos(turn))
+      petal.scale.set(.014,.033-layer*.004,.006);petal.rotation.set(1.14-layer*.34,turn,0,'YXZ');group.add(petal)
+    }
+    const bud=new Mesh(new SphereGeometry(.012,8,6),heart);bud.position.set(xpos,.052,zpos);group.add(bud)
+  }
+  return batchStatic(group)
+}
+
+export function cliffLedges(terrain:IslandTerrain,seed:number,stone:string,moss:string) {
+  const rng=random(seed),group=new Group(),pieces=[]
+  const material=surfaceDetail(standard(stone,.83),'stone',.72)
+  for(let index=0;index<24;index++) {
+    const angle=index*TAU/24, radius=shore(angle,terrain.radius)*.94
+    const xpos=radius*Math.cos(angle),zpos=radius*Math.sin(angle)
+    if(terrain.stream && Math.abs(xpos-terrain.stream.center(zpos))<terrain.stream.width(zpos)+.085) continue
+    const height=terrain.height(xpos,zpos)
+    for(let layer=0;layer<3;layer++) {
+      const size=.13+rng()*.08-layer*.023
+      pieces.push(paintVertices(new IcosahedronGeometry(1,0),(x,y)=>new Color(layer===2 && y>.21?moss:stone).multiplyScalar(.76+.3*rng()+y*.23+x*.06))
+        .scale(size,.052+rng()*.039,size*.64).rotateY(-angle+1.57).translate(xpos,height-.065+layer*.047,zpos))
+    }
+    const shade=contactShadow(.16,.13);shade.position.set(xpos,height+.003,zpos);group.add(shade)
+  }
+  if(pieces.length) group.add(meshBatch(pieces,surfaceDetail(new MeshStandardMaterial({vertexColors:true,flatShading:true}),'stone',.67)))
+  const steps=new Group()
+  for(let index=0;index<8;index++) {
+    const zpos=terrain.radius*(.82-index*.075),xpos=terrain.stream?terrain.stream.center(zpos)+terrain.stream.width(zpos)+.12:.16*Math.sin(index*.4)
+    const slab=box(.135,.021,.073,material,xpos,terrain.height(xpos,zpos)-.006,zpos);slab.rotation.y=rng()*.24-.12;steps.add(slab)
+  }
+  group.add(batchStatic(steps));return group
 }
 
 export function riverPebbles(terrain: IslandTerrain, stream: Stream, count: number) {

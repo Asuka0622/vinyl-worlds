@@ -420,11 +420,15 @@ export class JiangnanWorld implements WorldPlugin {
   private mount(object: Object3D, x: number, z: number, start: number) {
     object.position.set(x, this.stone.height(x, z) - 0.011, z)
     this.props.push({ object, start })
+    groundProp(object,this.willows.some(tree=>tree===object)?'tree':'building',object===this.bridge?-.13:object===this.pavilion.mesh?.55:.18)
     this.root.add(object)
   }
 
   build(group: Group) {
     this.root.name = 'Jiangnan water town'
+    tagInteractive(this.water.mesh,'water')
+    tagInteractive(this.boat,'boat')
+    this.lanterns.forEach(lantern=>tagInteractive(lantern,'lantern'))
     const courts = this.courts
     courts.add(this.pavers, terrainPebbles(this.stone, 310, 643))
     this.props.push({ object: courts, start: 0.35 })
@@ -499,3 +503,4 @@ export class JiangnanWorld implements WorldPlugin {
     disposeGroup(this.root)
   }
 }
+import { groundProp, tagInteractive } from '../engine/WorldInteraction'

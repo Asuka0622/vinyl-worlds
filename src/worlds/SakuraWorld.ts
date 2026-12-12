@@ -39,11 +39,15 @@ export class SakuraWorld implements WorldPlugin {
   private plant(prop: Object3D, x: number, z: number, start: number, end: number) {
     prop.position.set(x, this.island.height(x, z) - 0.012, z)
     this.root.add(prop)
+    groundProp(prop,prop===this.tree?'tree':this.lanterns.some(item=>item===prop)?'lantern':'building',prop===this.teaHouse.pavilion?.52:prop===this.bridge?-.13:.135)
     this.planted.push({ prop, start, end })
   }
 
   build(group: Group) {
     this.root.name = 'Sakura tea garden'
+    tagInteractive(this.water.mesh,'water',hit=>this.koi.scatter(hit.localPoint.x,hit.localPoint.z))
+    this.koi.shoal.forEach(mesh=>tagInteractive(mesh,'creature',hit=>this.koi.scatter(hit.localPoint.x,hit.localPoint.z)))
+    groundProp(this.companion,'tree',.14)
     this.undergrowth.add(
       terrainPebbles(this.island, 420, 40, 92),
       riverPebbles(this.island, river, 174),
@@ -167,3 +171,4 @@ export class SakuraWorld implements WorldPlugin {
     disposeGroup(this.root)
   }
 }
+import { groundProp, tagInteractive } from '../engine/WorldInteraction'

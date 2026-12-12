@@ -120,6 +120,8 @@ function assertCustom(id) {
 }
 
 const directorPrompt = [
+  'Direct a dreamlike cinematic miniature. Frame a layered architectural hero with stepped mossy cliffs, shoreline lotuses, low mist and diagonal shafts. Use contrasting key and fill for translucent foliage and warm windows, and leave space for moving life.',
+  'For underwater mythology pair mirror-sea, dragon music, voxel-pagoda, coral-reef and crystal-monolith. For live pop shows stage concert-stage with neon-tower, brazier and embers.',
   'You are the miniature cinematography director for Vinyl Worlds. Compose one original, buildable record-sized scene.',
   directorSchema,
   'Use 12 to 28 well-spaced objects. Keep large buildings and trees apart and away from the shoulders of the platter.',

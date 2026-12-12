@@ -1,0 +1,167 @@
+import { Color, Group, InstancedMesh, Mesh, MeshBasicMaterial, Object3D, PointLight, SphereGeometry, TorusGeometry } from 'three'
+import { contactShadow, cylinder, disposeGroup, grow, physical, smooth, spring, TAU } from '../engine/geometry'
+import { groundProp, tagInteractive, type WorldHit } from '../engine/WorldInteraction'
+import type { AudioFeatures } from '../types'
+import type { ExploreObstacle, ExploreSpot, WorldPlugin } from './WorldInterface'
+import { FishSchool, jellyfish, seaDragon } from './seaLife'
+import { coralReef, VoxelBatch, voxelPagoda } from './voxel'
+
+const bridgeHeight=(index:number)=>.36-.012*Math.floor(index*index/11)
+const stepHeight=(index:number)=>.12+.02*index
+
+function seabed() {
+  const batch=new VoxelBatch()
+  for(let ix=-19;ix<=19;ix++) for(let iz=-19;iz<=19;iz++) {
+    const radius=Math.hypot(ix,iz)
+    if(radius>19.1) continue
+    const height=radius<16?.12:radius<18?.086:.055
+    batch.add(ix*.065,height/2,iz*.065,.0648,height,.0648,radius<16?'#28405d':'#126176')
+  }
+  batch.add(0,.24,-.463,.95,.24,.627,'#35516f').add(0,.35,-.463,.98,.02,.63,'#7793a5')
+  for(let step=0;step<12;step++) {
+    const height=stepHeight(step+1),zpos=.585-step*.05
+    batch.add(0,height-.015,zpos,.38,.03,.051,'#89a4be')
+    for(const side of [-1,1]) {
+      batch.add(side*.197,height-.02,zpos,.037,.10,.05,'#305372')
+      batch.add(side*.197,height+.033,zpos,.039,.01,.051,'#37edff',true)
+      if(step%3===0) batch.add(side*.197,height+.064,zpos,.023,.052,.023,'#ffb943',true)
+    }
+  }
+  for(let index=-17;index<=17;index++) {
+    const height=bridgeHeight(index)
+    batch.add(index*.05,height-.025,-.07,.0498,.05,.209,'#7999b2')
+    for(const side of [-1,1]) {
+      if(side===1 && Math.abs(index)<4) continue
+      batch.add(index*.05,height+.05,-.07+side*.1,.05,.014,.015,'#e9b458')
+      if(index%2===0) batch.add(index*.05,height+.025,-.07+side*.1,.024,.1,.024,'#26989e')
+    }
+  }
+  for(const side of [-1,1]) batch.add(side*.79,.174,-.32,.39,.108,.38,'#416186')
+  return batch.build()
+}
+
+function ruyi() {
+  const group=new Group(),gold=physical('#ffb939',.23,.71,.85)
+  const light=new MeshBasicMaterial({color:new Color('#ffbf42').multiplyScalar(2.6)})
+  const lacquer=physical('#ae211e',.26,.28,.87)
+  group.add(cylinder(.28,.041,gold,.02,28),cylinder(.26,.012,physical('#106685',.24,.42,.7),.046,32),cylinder(.075,1.86,lacquer,.98,16))
+  for(const height of [.061,.12,.188,1.74,1.81,1.89]) {
+    group.add(cylinder(.088,.049,gold,height,16),cylinder(.092,.009,light,height+.023,16))
+  }
+  for(const radius of [.12,.209,.253]) {
+    const band=new Mesh(new TorusGeometry(radius,.004,5,56),light)
+    band.rotation.x=Math.PI/2;band.position.y=.054;group.add(band)
+  }
+  const waves=new VoxelBatch()
+  for(let curl=0;curl<12;curl++) for(let step=0;step<30;step++) {
+    const angle=curl*TAU/12, radius=.041*(1-step/34), turn=step*.31
+    const radial=.165+radius*Math.cos(turn), tangent=radius*Math.sin(turn)
+    waves.add(radial*Math.cos(angle)-tangent*Math.sin(angle),.056,radial*Math.sin(angle)+tangent*Math.cos(angle),.011,.007,.011,'#ffc74b',true)
+  }
+  for(let index=0;index<110;index++) waves.add(.077*Math.sin(index*.21),.2+index*.014,.077*Math.cos(index*.21),.008,.009,.008,'#ffcf68',true)
+  group.add(waves.build(),contactShadow(.37,.37))
+  return tagInteractive(group,'pillar')
+}
+
+function shell() {
+  const batch=new VoxelBatch()
+  for(let rib=-9;rib<=9;rib++) for(let step=0;step<16;step++) {
+    const angle=rib*.137, radius=step*.017
+    batch.add(Math.sin(angle)*radius,.038*Math.sin(step*.2)+.01*(rib%2),Math.cos(angle)*radius,.017+radius*.084,.019,.025,step===15?'#ffebca':rib%2?'#ec5790':'#ffadc5',step===15)
+  }
+  return batch.build()
+}
+
+export class DragonPalaceWorld implements WorldPlugin {
+  private root=new Group()
+  private floor=seabed()
+  private dragon=seaDragon()
+  private pillar=ruyi()
+  private clam=new Group()
+  private lid=shell()
+  private pearl=new Mesh(new SphereGeometry(.068,20,16),new MeshBasicMaterial({color:new Color(2.4,1.58,2.1)}))
+  private glow=new PointLight('#ffbc47',.32,.95)
+  private fish=new FishSchool()
+  private jellies=[jellyfish(),jellyfish(),jellyfish()]
+  private reefs:Group[]=[]
+  private buildings:Group[]=[]
+  private bubbles=new InstancedMesh(new SphereGeometry(.007,6,4),new MeshBasicMaterial({color:'#91efff',transparent:true,opacity:.65,depthWrite:false}),115)
+  private dummy=new Object3D()
+  private open=0
+  private pulse=0
+  build(group:Group) {
+    group.add(this.root)
+    tagInteractive(this.floor,'water')
+    this.pillar.position.set(.43,.12,.61)
+    this.glow.position.set(.4,.38,.59)
+    this.clam.position.set(-.49,.17,.51)
+    this.pearl.position.set(0,.082,.144)
+    this.clam.add(shell().rotateZ(Math.PI),this.lid,this.pearl,contactShadow(.25,.22))
+    tagInteractive(this.clam,'clam')
+    this.root.add(this.floor,this.pillar,this.glow,this.clam,this.dragon,this.fish.mesh,...this.jellies,this.bubbles)
+    for(const side of [0,-1,1]) {
+      const hall=voxelPagoda(!side,side===1)
+      hall.position.set(side*.79,side?.228:.36,side?-.32:-.49)
+      groundProp(hall,'building',side?.26:.57,.003)
+      this.root.add(hall);this.buildings.push(hall)
+    }
+    for(let index=0;index<25;index++) {
+      const angle=index*TAU/25,reef=coralReef(57+index)
+      reef.position.set(Math.sin(angle)*1.09,.079,Math.cos(angle)*1.09)
+      reef.rotation.y=angle;reef.scale.setScalar(.6+.48*Math.sin(index*3.84)**2)
+      tagInteractive(reef,'tree');this.reefs.push(reef);this.root.add(reef)
+    }
+    this.bubbles.raycast=()=>{};this.bubbles.frustumCulled=false
+  }
+  onInteract(hit:WorldHit) {
+    this.fish.scatter(hit.localPoint)
+    if(hit.kind==='clam') this.open=1
+    if(hit.kind==='pillar') this.pulse=1
+  }
+  update(dt:number,time:number,growth:number,audio:AudioFeatures) {
+    this.root.visible=growth>.015
+    grow(this.floor,smooth(.01,.38,growth))
+    this.buildings.forEach((hall,index)=>grow(hall,spring(.32+index*.04,.76+index*.04,growth)))
+    grow(this.pillar,spring(.42,.93,growth));grow(this.clam,spring(.4,.8,growth));grow(this.dragon,spring(.6,1,growth))
+    this.dragon.position.y=.037*Math.sin(time*1.39)
+    this.open=Math.max(0,this.open-dt*.59);this.pulse=Math.max(0,this.pulse-dt*.85)
+    this.lid.rotation.x=-.81-.079*Math.sin(time*2)-.82*Math.sin(Math.PI*this.open)
+    this.pearl.scale.setScalar(1+.12*Math.sin(time*3)+this.open*.41+audio.beat*.17)
+    this.glow.intensity=smooth(.42,.85,growth)*(.23+audio.bass*.18+this.pulse*2)
+    this.reefs.forEach(reef=>{reef.visible=growth>.25;reef.scale.y=smooth(.25,.67,growth)*reef.scale.x;reef.userData.animate(time)})
+    this.fish.mesh.visible=this.bubbles.visible=growth>.59
+    this.fish.update(Math.min(dt,.04),time)
+    this.jellies.forEach((jelly,index)=>{
+      const angle=time*.21+index*2.2
+      jelly.position.set(Math.cos(angle)*1.17,.74+.25*Math.sin(time*1.3+index),Math.sin(angle)*1.12)
+      grow(jelly,smooth(.61,.95,growth)*(1+.14*Math.sin(time*4+index)))
+    })
+    for(let index=0;index<this.bubbles.count;index++) {
+      const phase=(index*.617+time*(.12+.018*(index%6)))%1
+      this.dummy.position.set(Math.sin(index*12.38+phase*.12)*1.07,.12+phase*1.61,Math.cos(index*3.74)*.84)
+      this.dummy.scale.setScalar(Math.sin(phase*Math.PI)*(.57+index%4*.22));this.dummy.updateMatrix();this.bubbles.setMatrixAt(index,this.dummy.matrix)
+    }
+    this.bubbles.instanceMatrix.needsUpdate=true
+  }
+  getWalkRadius(){return 1.19}
+  getSurfaceHeight(x:number,z:number){
+    if(Math.abs(x)<.19 && z>=.01 && z<=.61) return stepHeight(12-Math.floor((z-.01)/.05))
+    if(Math.abs(x)<.875 && Math.abs(z+.07)<.105) return Math.max(.12,bridgeHeight(Math.round(x/.05)))
+    if(Math.abs(x)<.475 && Math.abs(z+.463)<.314) return .36
+    if(Math.abs(Math.abs(x)-.79)<.195 && Math.abs(z+.32)<.19) return .228
+    const radius=Math.hypot(x,z)
+    return radius<1.04?.12:radius<1.17?.086:.055
+  }
+  getExploreObstacles():ExploreObstacle[]{return [
+    {shape:'box',x:0,z:-.49,halfWidth:.39,halfDepth:.23,yaw:0},
+    ...[-.79,.79].map(x=>({shape:'circle' as const,x,z:-.32,radius:.17})),
+    {shape:'circle',x:.43,z:.61,radius:.1},{shape:'circle',x:-.49,z:.64,radius:.17},
+  ]}
+  getExploreSpots():ExploreSpot[]{return [
+    {id:'ruyi',label:'定海神针',position:[.03,.19,.95],lookAt:[.39,.57,.57]},
+    {id:'hall',label:'水晶宫阶',position:[-.04,.15,.62],lookAt:[0,.81,-.49]},
+    {id:'bridge',label:'钟鼓石桥',position:[-.5,.17,-.06],lookAt:[.74,.59,-.23]},
+    {id:'reef',label:'龙腾珊瑚礁',position:[-.9,.16,.42],lookAt:[-.37,1.42,-.23]},
+  ]}
+  dispose(){this.root.removeFromParent();disposeGroup(this.root)}
+}

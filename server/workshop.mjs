@@ -28,6 +28,9 @@ const arrayContext = new Set(['return', 'throw', 'of', 'in', 'typeof', 'void', '
 const matchToken = /\s+|\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|"(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*'|[A-Za-z_$][\w$]*|(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|[()[\]{}.,:;<>!=+*/%&|?~^-]/igy
 
 export const workshopRules = [
+  'Build layered architecture: masonry footing, framed luminous interior, setbacks, tile courses, carved trim and finials. Never use a bare cone or box as the whole asset. Shade vertices and place helpers.contactShadow(rx,rz,opacity) at each foot.',
+  'Use new helpers.VoxelBatch(), batch.add(x,y,z,width,height,depth,hexColor,lit), then group.add(batch.build()). Add helpers.lotusCluster() along water. Compose around the supplied drifting mist and light shafts, with orbiting life or small Boids flocks (separation/alignment/cohesion 1.5/1/0.8).',
+  'Use helpers.tagInteractive(object,kind) for water, tree, building, creature, pillar, fire, lantern, train, boat or clam. Implement onInteract(hit) beside update: use hit.kind and hit.localPoint to trigger spring motion, a glow surge or radial scatter, then decay in update.',
   'Return JSON {"blueprint": <WorldBlueprint v2>, "module": "<ESM source>"} with one export:',
   'export function createCustomWorld(THREE, helpers) { return { build(group) {}, update(dt, elapsed, growth, audio) {}, dispose() {} }; }',
   'Use only synchronous geometry and animation. No imports, external assets, browser/server globals, shaders, reflective access, template literals or top-level code.',
@@ -140,7 +143,7 @@ const installations = {
 }
 
 export function composeModule(world, story) {
-  const figure = installations[story]
+  const figure = installations[story] ?? (story === 'concert' ? installations.neon : installations.sea)
   const colors = { ...world.palette, metal: world.turntable.trim }
   const notes = {
     ...figure, seed: world.seed, colors, snow: world.atmosphere.weather === 'snow',

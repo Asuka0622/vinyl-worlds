@@ -1,4 +1,4 @@
-export type BuiltinTrackId = 'sakura' | 'jiangnan' | 'sea-train'
+export type BuiltinTrackId = 'sakura' | 'jiangnan' | 'sea-train' | 'dragon-palace'
 export type TrackId = string
 export type CameraPreset = 'hero' | 'closeup' | 'top' | 'bridge'
 
@@ -68,6 +68,7 @@ export interface WorldDefinition {
 }
 
 export type BlueprintObjectKind =
+  | 'concert-stage' | 'coral-reef' | 'voxel-pagoda' | 'lotus-cluster'
   | 'pavilion' | 'hui-pavilion' | 'bathhouse' | 'bridge' | 'lantern' | 'wagasa'
   | 'sakura-tree' | 'willow-tree' | 'pine-tree' | 'torii' | 'basin' | 'rock'
   | 'obsidian-spire' | 'brazier' | 'neon-tower' | 'lighthouse' | 'clocktower' | 'crystal-monolith' | 'cabin'
@@ -84,7 +85,7 @@ export interface CoverArt {
 }
 
 export interface MusicProfile {
-  style: 'sakura' | 'jiangnan' | 'seatrain' | 'nocturne' | 'starlight'
+  style: 'sakura' | 'jiangnan' | 'seatrain' | 'nocturne' | 'starlight' | 'dragon'
   tempo?: number
 }
 

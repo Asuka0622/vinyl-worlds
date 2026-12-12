@@ -477,6 +477,12 @@ export class BackdropRig {
     this.droplets.count = Math.round((1 - branches) * 44)
   }
 
+  mood(color:Color,weight:number,mist:number) {
+    const uniforms=this.sky.uniforms
+    for(const key of ['uZenith','uMiddle','uHorizon','uLake']) uniforms[key].value.lerp(color,weight*(key==='uHorizon'?1:.49))
+    uniforms.uAir.value.x=mist
+  }
+
   update(elapsed: number, audio: AudioFeatures, immersion: number) {
     this.sky.uniforms.uTime.value = elapsed
     this.sky.uniforms.uExplore.value = immersion

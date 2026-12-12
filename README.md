@@ -6,10 +6,14 @@
 
 ## ✨ Highlights / 核心特性
 
-- **3 Flagship Handcrafted Worlds / 三套首发旗舰微缩世界**
+- **4 Flagship Handcrafted Worlds / 四套首发旗舰微缩世界**
   - **🌸《千本桜 / Senbonzakura》**：暗红金线漆器唱机、樱枝唱臂、8,450 朵独立五瓣夜樱、暖光障子青瓦茶亭（含半开障子门可窥视榻榻米茶室室内）、朱红拱桥、游动锦鲤溪流、竹骨红油纸伞、双折纸鹤与 360° 无缝暮色湖光天幕。
   - **🏮《青花瓷 · 烟雨江南》**：青花瓷纹底座、玉竹莲苞唱臂、白墙黛瓦徽派水亭、青石拱桥、滑行乌篷船、垂柳与细雨涟漪。
   - **🚂《海原电铁 · 千与千寻》**：深海古铜唱机、暮色镜面浅海、多层金碧油屋与蒸汽、绕盘巡航的发光三节复古海上小火车。
+  - **🐉《東海龍宮 · Dragon Palace》（HD-2D 3D 体素风）**：深海玉蓝金波纹唱机、实例化体素《水晶宫》与钟鼓楼、定海神针《如意金箍棒》、盘绕青金体素海龙、巨型珍珠粉蚌、发光蓝晶珊瑚水母、Boids 鱼群生态与斜射海底体积丁达尔光束。
+- **Dreamcore Cinema FX & Every-Element Interactivity / 梦核体积光与万物交互**
+  - 全盘内置 **斜射体积丁达尔光束（Volumetric God Rays）**、**贴水流动云雾**、**树冠逆光透射**与**接触 AO 阴影**，支持 HUD 一键切换 **`原曲 Auto` / `晨雾 Dawn` / `暮色 Dusk` / `月夜 Midnight`** 实时光影氛围。
+  - **万物皆可点击声光交互**：点水面荡开 3D 扩散波纹惊起锦鲤/鱼群、点大树弹性震落花雨伴风铃清音、点建筑/灯笼/火盆/大蚌亮光喷涌气泡、点纸鹤/列车/定海神针触发俯冲、汽笛与全宫金色冲击波。
 - **Tactile Vinyl Ritual / 拟物黑胶交互与音频联动**
   - 切歌自动触发「抬针 → 世界收拢消散 → 换专辑封套/唱机漆面/天色 → 落针 → 4 秒从无到有生长绽放」完整演出；支持 0~4 秒进度条拖拽预览生长。
   - 内置 Web Audio 程序化配乐 + 支持拖入本地 `MP3 / WAV / FLAC / OGG / M4A` 实时 FFT 音频频谱联动（低频驱动暖光与水波/熔岩脉冲，中高频驱动粒子与动态角色）+ 一键录制 30 秒 WebM 视频。
@@ -18,14 +22,16 @@
   - 点击 **`🧭 进入漫游`**（快捷键 `E`，`ESC` 返回）俯冲进入微缩世界内部：`WASD` 贴地漫步（带拱桥/阶梯高度跟随与防穿模碰撞）、鼠标拖拽 360° 环顾、滚轮调眼高、`1-4` 一键景点瞬移。
 - **Pluggable AI Song-to-World Studio / 可插拔 AI 造景工坊**
   - 拖入本机歌曲自动解析 **ID3v2 / ID3v1 / FLAC / M4A / OGG Vorbis** 歌名、歌手、内嵌歌词与**原专辑封面**（直接印上 3D 实体封套！），并支持在线歌词自动匹配与音频 DNA（BPM/能量/明暗/暖度）分析。
-  - **双模式**：`⚡ 极速蓝图`（覆盖 14 套全球多曲风地貌与 19 种 3D 资产，含熔岩火山/黑曜石尖塔/火盆/赛博摩天楼/灯塔/哥特钟楼/水晶方尖碑/林间木屋等）+ `🛠️ 深度工坊`（AI 现场编写专属 Three.js 模块，带静态安全校验、语法校验与**「再改一轮」**多轮精修）。
+  - **双模式**：`⚡ 极速蓝图`（覆盖 16 套全球多曲风主题与 23 种高精细多层 PBR 3D 资产，含六棱黑曜石熔岩柱、锤纹铁火盆、全息演唱会舞台、多退台赛博摩天楼、旋转光束灯塔、真实走针哥特钟楼、双环悬浮水晶方尖碑、炊烟林间木屋、荧光珊瑚晶簇、体素宝塔与盛开荷花等）+ `🛠️ 深度工坊`（AI 现场编写专属 Three.js 模块，内置 `VoxelBatch` / `contactShadow` / `tagInteractive` 助手，支持安全校验与**「再改一轮」**多轮精修）。
   - **4 种可插拔模型源**：`离线智能（免 Key）` / `OpenAI 兼容云端 API` / `本地 Ollama` / `本机 Codex & Claude CLI`。
 
 ## 📸 Gallery / 实机画面
 
-| 茶亭室内窥室漫游（Explore Mode） | 《青花瓷 · 烟雨江南》 | 《海原电铁 · 千与千寻》 |
+| 体素《東海龍宮 · Dragon Palace》 | 茶亭室内窥室漫游（Explore Mode） | 熔岩火山 AI 蓝图（重制固定资产库） |
 | :---: | :---: | :---: |
-| ![Tea Room](docs/preview/sakura_tearoom.png) | ![Jiangnan](docs/preview/jiangnan_hero.png) | ![Sea Train](docs/preview/seatrain_hero.png) |
+| ![Dragon Palace](docs/preview/dragon_palace_hero.png) | ![Tea Room](docs/preview/sakura_tearoom.png) | ![Inferno](docs/preview/firestarter_inferno.png) |
+| **《青花瓷 · 烟雨江南》** | **《海原电铁 · 千与千寻》** | |
+| ![Jiangnan](docs/preview/jiangnan_hero.png) | ![Sea Train](docs/preview/seatrain_hero.png) | |
 
 ## 🚀 Quick Start / 快速启动
 

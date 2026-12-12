@@ -635,12 +635,46 @@ function customCover(ctx: CanvasRenderingContext2D, track: TrackItem, cover: Cov
   seal(ctx, 915, 833, cover.sealText)
 }
 
+function dragonCover(ctx:CanvasRenderingContext2D) {
+  const rng=random(782), sky=ctx.createRadialGradient(690,-60,5,660,10,1060)
+  sky.addColorStop(0,'#64e1d9');sky.addColorStop(.44,'#086084');sky.addColorStop(1,'#040d28')
+  ctx.fillStyle=sky;ctx.fillRect(0,0,1024,1024)
+  for(let index=0;index<22;index++) {
+    const start=380+rng()*690
+    ctx.fillStyle='rgba(153,255,255,.042)';ctx.beginPath();ctx.moveTo(start,0);ctx.lineTo(start+42*rng(),0);ctx.lineTo(start-340,845);ctx.lineTo(start-550,845);ctx.fill()
+  }
+  for(let index=0;index<2300;index++) {
+    ctx.fillStyle=index%3?'#b9ffff49':'#ffdb7c88';ctx.fillRect(rng()*1024,rng()*1024,rng()*3,2)
+  }
+  for(const [center,base,size] of [[324,756,.51],[900,726,.48],[593,829,1]]) {
+    ctx.save();ctx.translate(center,base);ctx.scale(size,size)
+    for(let tier=0;tier<3;tier++) {
+      const span=266-tier*52,top=-tier*137-102
+      ctx.fillStyle='#091932';ctx.fillRect(-span*.72,top,span*1.44,132)
+      ctx.fillStyle='#ffb846'
+      for(let index=-8;index<=8;index++) ctx.fillRect(index*span*.079-5,top+22,10,73)
+      ctx.beginPath();ctx.moveTo(-span,top-39);ctx.quadraticCurveTo(-span*.59,top+19,0,top-147);ctx.quadraticCurveTo(span*.59,top+19,span,top-39);ctx.quadraticCurveTo(0,top+42,-span,top-39)
+      ctx.fillStyle='#062037';ctx.fill();ctx.strokeStyle='#ffd57c';ctx.lineWidth=4;ctx.stroke()
+    }
+    ctx.restore()
+  }
+  ctx.fillStyle='#8a2726';ctx.fillRect(768,71,48,791);ctx.fillStyle='#f4bb58'
+  for(const ypos of [70,84,116,772,800,815]) ctx.fillRect(763,ypos,58,9)
+  for(let row=0;row<6;row++) for(let index=0;index<11;index++) {
+    ctx.beginPath();ctx.arc(index*109+row%2*54,911+row*28,72,Math.PI,TAU);ctx.fillStyle='#061730';ctx.fill();ctx.strokeStyle='#eec16e88';ctx.lineWidth=2;ctx.stroke()
+  }
+  ctx.fillStyle='#ffdf9d';ctx.font='bold 121px KaiTi, STKaiti, '+mincho
+  Array.from('東海龍宮').forEach((char,index)=>ctx.fillText(char,65,171+index*129))
+  seal(ctx,133,635,'龍');ctx.font='23px Georgia';tracked(ctx,'DRAGON PALACE',66,959,32)
+}
+
 export function albumCanvas(track: TrackItem, cover?: CoverArt) {
   const cached = artCache.get(track)
   if (cached) return cached
   const { el, ctx } = canvas(2048)
   ctx.scale(2, 2)
   if (cover) customCover(ctx, track, cover)
+  else if (track.id==='dragon-palace') dragonCover(ctx)
   else if (track.id === 'sakura') sakura(ctx, track)
   else if (track.id === 'jiangnan') jiangnan(ctx, track)
   else seaTrain(ctx, track)

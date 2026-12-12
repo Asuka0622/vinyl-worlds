@@ -62,6 +62,10 @@ export class KoiSchool {
 
   constructor(private readonly stream: Stream) {}
 
+  private impulse=new Vector2()
+  private start=-10
+  scatter(x:number,z:number) { this.impulse.set(x,z); this.start=this.time.value }
+
   private point(angle: number, index: number, result: Vector2) {
     const z = (0.76 + index * 0.025) * Math.sin(angle)
     const corridor = Math.cos(angle) * (0.24 + index * 0.02) + 0.12 * Math.sin(2 * angle + index)
@@ -77,6 +81,16 @@ export class KoiSchool {
         const angle = elapsed * (0.18 + index * 0.013) + index / 6 * TAU
         this.point(angle, index, this.current)
         this.point(angle + 0.013, index, this.forward)
+        const age=elapsed-this.start
+        if(age>=0 && age<1.6){
+          const delta=this.current.clone().sub(this.impulse)
+          const distance=delta.length()
+          delta.normalize().multiplyScalar(age*Math.exp(-3*age-2*distance)*1.6)
+          this.current.add(delta)
+          const center=this.stream.center(this.current.y), width=this.stream.width(this.current.y)*.65
+          this.current.x=Math.max(center-width,Math.min(center+width,this.current.x))
+          this.forward.addScaledVector(delta,age<.35?1.4:.8)
+        }
         this.fish.position.set(this.current.x, 0.050 + 0.002 * Math.sin(elapsed * 2.5 + index), this.current.y)
         this.fish.rotation.set(0, Math.atan2(this.forward.x - this.current.x, this.forward.y - this.current.y),
           Math.sin(elapsed * 4.4 + index) * 0.11)

@@ -15,6 +15,8 @@ import { createWorld, getWorld, prewarmWorld, WORLDS } from '../worlds/registry'
 import type { ExploreSpot, WorldPlugin } from '../worlds/WorldInterface'
 import { AlbumStand } from './AlbumStand'
 import { AudioEngine } from './AudioEngine'
+import { AtmosphereFX, moods } from './AtmosphereFX'
+import { WorldInteraction } from './WorldInteraction'
 import { BackdropRig } from './BackdropRig'
 import { ExploreController } from './ExploreController'
 import { clamp01, setTextureAnisotropy, smooth, TAU } from './geometry'
@@ -120,6 +122,13 @@ export class SceneApp {
   private shadowsDirty = true
   private readonly errors: string[] = []
   private readonly tint = new Color()
+  private readonly atmosphere = new AtmosphereFX()
+  private readonly interaction: WorldInteraction
+  private readonly skyTint = new Color()
+  private moodWeight = 0
+  private density = .26
+  private exposure = 1
+  mood = 0
 
   constructor(private readonly mount: HTMLElement) {
     const context = this.canvas.getContext('webgl2', {
@@ -180,6 +189,13 @@ export class SceneApp {
     this.backdrop = new BackdropRig(WORLDS.sakura.sky, anisotropy)
     this.world = createWorld(this.current, this.workshopFallback)
     this.world.build(this.turntable.island)
+    this.atmosphere.root.traverse(child=>child.layers.set(ATMOSPHERE_LAYER))
+    this.turntable.island.add(this.atmosphere.root)
+    this.interaction = new WorldInteraction(this.canvas,this.camera,this.turntable.island,hit=>{
+      void this.audio.playSfx(hit.kind)
+      this.world.onInteract?.(hit)
+      this.shadowsDirty=true
+    })
     this.world.update(0, 0, 1, SILENCE)
     this.turntable.fadeDetails(this.track, this.track, 1)
     this.scene.add(this.turntable.root, this.album.root, this.backdrop.root)
@@ -411,6 +427,7 @@ export class SceneApp {
 
   private swap(world: WorldDefinition) {
     if (world !== this.current) {
+      this.interaction.reset()
       this.world.dispose()
       this.world = createWorld(world, this.workshopFallback)
       this.world.build(this.turntable.island)
@@ -660,8 +677,27 @@ export class SceneApp {
       this.rotation = (this.rotation + dt * (0.232 + audio.mid * 0.021) * (0.30 + 0.70 * this.cue) * (1 - this.explore.immersion)) % TAU
     }
     this.turntable.updateSpin(this.rotation)
+    this.interaction.restore()
     this.world.update(dt, this.worldTime, this.visibleGrowth, audio)
-    this.key.intensity = 1.84 + 0.19 * audio.bass + 0.09 * audio.beat
+    this.interaction.update(dt)
+    const sky=this.current.sky, mood=moods[this.mood]
+    const blend=1-Math.exp(-dt*3.4)
+    if(!this.transition || this.mood) {
+      this.key.color.lerp(this.tint.set(mood[1]||sky.key),blend)
+      this.fill.color.lerp(this.tint.set(mood[2]||sky.fill),blend)
+    }
+    this.hemi.color.lerp(this.tint.set(mood[2]||'#a9bdec'),blend)
+    this.skyTint.lerp(this.tint.set(mood[3]||sky.horizon),blend)
+    this.moodWeight=MathUtils.lerp(this.moodWeight,this.mood?.57:0,blend)
+    this.density=MathUtils.lerp(this.density,mood[4]||sky.mist,blend)
+    this.exposure=MathUtils.lerp(this.exposure,mood[5],blend)
+    this.key.intensity = (1.84 + 0.19 * audio.bass + 0.09 * audio.beat)*this.exposure
+    this.hemi.intensity=.79*this.exposure
+    this.fill.intensity=.88*this.exposure
+    if(!this.transition) this.backdrop.applyTheme(sky,sky,1)
+    this.backdrop.mood(this.skyTint,this.moodWeight,this.density)
+    this.atmosphere.root.rotation.y=-this.turntable.record.rotation.y
+    this.atmosphere.update(this.elapsed,this.visibleGrowth,audio,this.current.musicProfile?.style==='dragon',this.key.color,this.density)
     this.backdrop.update(this.elapsed, audio, this.explore.immersion)
     if (this.explore.ownsCamera) {
       this.explore.update(dt, this.returnCamera, this.heroFov)

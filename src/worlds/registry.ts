@@ -4,6 +4,7 @@ import { CustomModuleWorld, prefetchWorkshop } from './CustomModuleWorld'
 import { JiangnanWorld } from './JiangnanWorld'
 import { SakuraWorld } from './SakuraWorld'
 import { SeaTrainWorld } from './SeaTrainWorld'
+import { DragonPalaceWorld } from './DragonPalaceWorld'
 import type { WorldPlugin } from './WorldInterface'
 
 export const WORLDS: Record<BuiltinTrackId, WorldDefinition> = {
@@ -58,9 +59,16 @@ export const WORLDS: Record<BuiltinTrackId, WorldDefinition> = {
       mist: 0.41, stars: 1, branches: 0, moonSize: 0.008,
     },
   },
+  'dragon-palace': {
+    track:{id:'dragon-palace',title:'東海龍宮',subtitle:'Dragon Palace',roman:'DRAGON PALACE',artist:'Journey to the West',duration:48,accent:'#4fe0f0'},
+    turntable:{body:'#071731',shoulder:'#075060',trim:'#f6bd55',metal:'#bb873a',arm:'#d3a34e',label:'#57e9ec',ornament:'#ff776d',glazeTint:'#44cbd7',roughness:.22,clearcoat:.91,clearcoatRoughness:.14,environment:.56,woodGrain:0,bodyMetalness:.35,trimMetalness:.77},
+    sky:{zenith:'#061631',middle:'#005578',horizon:'#16829a',mountain:'#103650',lake:'#082740',moon:'#74eceb',key:'#9ffaff',fill:'#5688ef',mist:.68,stars:.43,branches:0,moonSize:.009,ocean:1},
+    musicProfile:{style:'dragon'},
+  },
 }
 
 const factories: Record<BuiltinTrackId, () => WorldPlugin> = {
+  'dragon-palace':()=>new DragonPalaceWorld(),
   sakura: () => new SakuraWorld(),
   jiangnan: () => new JiangnanWorld(),
   'sea-train': () => new SeaTrainWorld(),

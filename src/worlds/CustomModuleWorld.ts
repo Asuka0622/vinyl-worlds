@@ -1,4 +1,8 @@
 import * as Three from 'three'
+import { contactShadow } from '../engine/geometry'
+import { tagInteractive, type WorldHit } from '../engine/WorldInteraction'
+import { VoxelBatch } from './voxel'
+import { lotusCluster } from './terrain'
 import { disposeGroup, grow, random, spring } from '../engine/geometry'
 import { SILENCE, type AudioFeatures, type BlueprintV2 } from '../types'
 import { archedBridge, gardenLantern, teaPavilion } from './architecture'
@@ -17,7 +21,7 @@ const sceneTools = Object.freeze(Object.fromEntries(([
   'BufferAttribute', 'Float32BufferAttribute', 'MeshStandardMaterial', 'MeshBasicMaterial', 'MeshPhysicalMaterial',
   'PointsMaterial', 'LineBasicMaterial', 'DoubleSide', 'FrontSide', 'BackSide', 'AdditiveBlending',
 ] as const).map((name) => [name, Three[name]])))
-const library = { grow, spring, random, disposeGroup, IslandTerrain, StreamWater, teaPavilion, archedBridge, gardenLantern, cherryTree, placedRock }
+const library = { VoxelBatch, contactShadow, tagInteractive, lotusCluster, grow, spring, random, disposeGroup, IslandTerrain, StreamWater, teaPavilion, archedBridge, gardenLantern, cherryTree, placedRock }
 type Helpers = typeof library & { createBlueprintWorld(): BlueprintWorld; __step(): void }
 type Workshop = {
   createCustomWorld(three: typeof sceneTools, helpers: Helpers): WorldPlugin
@@ -73,6 +77,9 @@ export class CustomModuleWorld implements WorldPlugin {
   private frame: Parameters<WorldPlugin['update']> = [0, 0, 0, SILENCE]
   private readonly helpers: Helpers = Object.freeze({
     ...library,
+    tagInteractive: <T extends Three.Object3D>(object:T,kind:WorldHit['kind'],handler?:(hit:WorldHit)=>void)=>tagInteractive(object,kind,hit=>{
+      try { this.budget(()=>handler?.(hit),32) } catch { this.recover() }
+    }),
     createBlueprintWorld: () => this.companion ??= new BlueprintWorld(this.blueprint),
     __step: () => {
       if (++this.steps > 30_000 || (this.steps % 128 === 0 && performance.now() > this.deadline)) {
@@ -120,6 +127,11 @@ export class CustomModuleWorld implements WorldPlugin {
     this.fallback = new BlueprintWorld(this.blueprint)
     this.fallback.build(this.root)
     this.fallback.update(...this.frame)
+  }
+
+  onInteract(hit:WorldHit) {
+    ;(this.fallback??this.companion)?.onInteract(hit)
+    try { this.budget(()=>this.custom?.onInteract?.(hit),32) } catch { this.recover() }
   }
 
   private clearCustom() {

@@ -65,6 +65,12 @@ const themes: Record<MusicProfile['style'], {
   chords: number[][]
   melody: [offset: number, pitch: number, length: number][][]
 }> = {
+  dragon: {
+    beats:4,step:.75,lead:'koto',accent:'bell',
+    chords:[[38,45,57,62,66],[35,42,54,59,62],[33,40,52,57,61],[38,45,54,62,69]],
+    melody:[[[0,74,1.2],[1.5,78,.3],[1.83,81,.8],[3,83,.7]],[[0,81,1],[.33,78,.6],[2,76,1.4]],
+      [[0,69,.4],[.5,74,.6],[1.5,76,.35],[1.8,78,1.6]],[[0,76,.7],[1,74,1.9],[3.5,69,.28]]],
+  },
   sakura: {
     beats: 4, step: 0.5, lead: 'koto', accent: 'bell',
     chords: [[45, 52, 57, 60, 64], [41, 48, 57, 60, 64], [43, 50, 55, 59, 64], [40, 47, 55, 59, 62]],
@@ -177,6 +183,7 @@ export function synthesizeScore(track: TrackItem, profile?: MusicProfile) {
     const time = i * bar + 0.045
     const chord = theme.chords[i % theme.chords.length]
     const phrase = theme.melody[i % theme.melody.length]
+    if(style==='dragon') tone(mix,'bell',phrase[0][1]+12,time+.41,2.8,.047,.52)
     const crescendo = 0.87 + Math.sin(i * 0.62 - 0.8) * 0.12
     for (const [j, [offset, pitch, length]] of phrase.entries()) {
       const when = time + offset * step + rng() * 0.026

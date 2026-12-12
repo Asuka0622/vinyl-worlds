@@ -39,6 +39,7 @@ try {
     explore: (enabled) => app.setExploreMode(enabled),
     waypoint: (index) => app.goToExploreSpot(index),
     reactive: (enabled) => app.setReactive(enabled),
+    mood: value => { app.mood=value },
     file: (file) => { void app.loadAudio(file) },
     record: () => app.toggleRecording(),
     remove: async (id) => {

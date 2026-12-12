@@ -142,6 +142,13 @@ function inlayBand(id: Exclude<BuiltinTrackId, 'sakura'>) {
   ctx.lineWidth = id === 'jiangnan' ? 3.6 : 2.2
   for (let i = 0; i <= 48; i++) {
     const x = i * 2048 / 48
+    if(id==='dragon-palace') {
+      for(const radius of [12,18,24,30]) {
+        ctx.beginPath();ctx.arc(x,66,radius,Math.PI,TAU);ctx.stroke()
+      }
+      ctx.fillRect(x-1,24,3,4)
+      continue
+    }
     if (id === 'sea-train') {
       ctx.beginPath()
       ctx.moveTo(x - 14, 64)

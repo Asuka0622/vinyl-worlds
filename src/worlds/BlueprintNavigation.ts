@@ -8,10 +8,12 @@ import type { ExploreObstacle, ExploreSpot } from './WorldInterface'
 const buildingFootprints: Record<string, readonly [number, number]> = {
   pavilion: [0.355, 0.281], 'hui-pavilion': [0.460, 0.291], bathhouse: [0.46, 0.334],
   'neon-tower': [0.22, 0.20], clocktower: [0.16, 0.16], cabin: [0.22, 0.20],
+  'concert-stage':[.43,.22], 'voxel-pagoda':[.17,.17],
 }
 const trunkRadii: Record<string, number> = {
   tree: 0.091, 'sakura-tree': 0.091, 'willow-tree': 0.056, 'pine-tree': 0.048,
   'obsidian-spire': 0.16, brazier: 0.095, lighthouse: 0.16, 'crystal-monolith': 0.15,
+  'coral-reef':.105,'lotus-cluster':0,
 }
 
 export class BlueprintNavigation {

@@ -172,6 +172,8 @@ export function cherryTree(seed: number, flowers: number, options?: { sweep?: bo
 
 export class PaperCrane {
   readonly bird = new Group()
+  private swoop=-10
+  private clock=0
   private readonly vertices: Float32BufferAttribute
   private readonly folds: { side: number; indices: number[]; rest: Vector3[] }[] = []
 
@@ -245,6 +247,7 @@ export class PaperCrane {
       emissive: coral ? '#a95148' : '#b9c5c7', emissiveIntensity: 0.085,
     })
     this.bird.add(new Mesh(geometry, material))
+    tagInteractive(this.bird,'creature',()=>{this.swoop=this.clock})
   }
 
   update(time: number, index: number, audio: AudioFeatures) {
@@ -256,7 +259,10 @@ export class PaperCrane {
     const dx = Math.cos(a) * 1.15
     const dz = -Math.sin(a) * 0.69 + Math.cos(a * 2) * 0.60
     this.bird.rotation.set(Math.cos(a * 1.65) * 0.14, Math.atan2(dx, dz), Math.sin(a) * 0.18)
-    const flap = Math.sin(time * 8.4 + index * 2.4) * (0.48 + audio.treble * 0.14) + 0.17
+    this.clock=time
+    const dive=Math.min(1,Math.max(0,(time-this.swoop)/1.4))
+    this.bird.position.y-=Math.sin(Math.PI*dive)*.55
+    const flap = Math.sin(time * 8.4 + index * 2.4 + dive*TAU*3) * (0.48 + audio.treble * 0.14) + 0.17
     for (const { side, indices, rest } of this.folds) {
       const cosine = Math.cos(flap)
       const sine = Math.sin(flap) * side
@@ -311,3 +317,4 @@ export class FallingPetals {
     this.mesh.instanceMatrix.needsUpdate = true
   }
 }
+import { tagInteractive } from '../engine/WorldInteraction'

@@ -434,6 +434,8 @@ export class SeaTrainWorld implements WorldPlugin {
   private readonly inn = bathhouse()
   private readonly crossing = bridgeApproach()
   private readonly cars = [trainCar(true), trainCar(false), trainCar(false)]
+  private surge=0
+  private phase=0
   private readonly spirits = Array.from({ length: 15 }, (_, i) => spiritLantern(['#f6b781', '#ffe2aa', '#8bbfba', '#efa5a0'][i % 4]))
   private readonly plume = steam()
   private readonly obstacles: ExploreObstacle[] = []
@@ -452,6 +454,11 @@ export class SeaTrainWorld implements WorldPlugin {
     this.crossing.rotation.y = -Math.PI / 2 + 0.11
     this.obstacles.push(solidBox(this.inn.building, 0.44, 0.33), solidBox(this.inn.building, 0.169, 0.247, -0.48, -0.114))
     this.root.add(this.tracks, this.surface, this.inn.building, this.crossing, this.plume, ...this.cars, ...this.spirits)
+    tagInteractive(this.surface,'water')
+    this.cars.forEach(car=>tagInteractive(car,'train',()=>{this.surge=1.4}))
+    this.spirits.forEach(light=>tagInteractive(light,'lantern'))
+    groundProp(this.inn.building,'building',.62)
+    groundProp(this.crossing,'building',-.14)
     group.add(this.root)
   }
 
@@ -494,8 +501,10 @@ export class SeaTrainWorld implements WorldPlugin {
     this.inn.light.intensity = smooth(0.48, 0.97, growth) * (0.45 + audio.bass * 0.38 + Math.sin(time * 4.1) * 0.035)
     this.inn.paper.emissiveIntensity = 1.25 + audio.energy * 0.37
     this.inn.eaves.emissiveIntensity = 1.46 + 0.12 * Math.sin(time * 2.9)
+    this.phase+=this.surge*_dt
+    this.surge=Math.max(0,this.surge-_dt)
     this.cars.forEach((car, i) => {
-      const a = time * 0.47 + 0.89 - i * 0.384
+      const a = time * 0.47 + this.phase + 0.89 - i * 0.384
       const cosine = Math.cos(a)
       const sine = Math.sin(a)
       const x = trackRadius * cosine
@@ -532,3 +541,4 @@ export class SeaTrainWorld implements WorldPlugin {
     disposeGroup(this.root)
   }
 }
+import { groundProp, tagInteractive } from '../engine/WorldInteraction'

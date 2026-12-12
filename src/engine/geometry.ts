@@ -1,4 +1,5 @@
 import {
+  MeshBasicMaterial, PlaneGeometry,
   BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Float32BufferAttribute,
   Group, InstancedMesh, Line, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Matrix4, Object3D, Quaternion,
   Points, RepeatWrapping, SRGBColorSpace, Vector3, type Material, type Texture,
@@ -8,6 +9,21 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 export { random } from './seededRandom'
 
 export const TAU = Math.PI * 2
+let shadowMap: Texture | undefined
+export function contactShadow(rx: number, rz: number, opacity = .56) {
+  if (!shadowMap) {
+    const { el, ctx } = canvas(128)
+    const shade = ctx.createRadialGradient(64,64,0,64,64,64)
+    shade.addColorStop(0,'#080919'); shade.addColorStop(.45,'#08091999'); shade.addColorStop(1,'#08091900')
+    ctx.fillStyle = shade; ctx.fillRect(0,0,128,128)
+    shadowMap = shareTexture(texture(el))
+  }
+  const decal = new Mesh(new PlaneGeometry(rx*2,rz*2),new MeshBasicMaterial({ map: shadowMap, transparent:true, opacity, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2 }))
+  decal.rotation.x = -Math.PI/2
+  decal.position.y = .004
+  decal.raycast = () => {}
+  return decal
+}
 export const clamp01 = (x: number) => Math.max(0, Math.min(1, x))
 export function smooth(from: number, to: number, value: number) {
   const x = clamp01((value - from) / (to - from))

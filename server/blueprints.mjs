@@ -1,5 +1,5 @@
 export const idPattern = /^[a-z0-9][a-z0-9-]{0,63}$/
-export const builtinIds = new Set(['sakura', 'jiangnan', 'sea-train'])
+export const builtinIds = new Set(['sakura', 'jiangnan', 'sea-train', 'dragon-palace'])
 export const moduleUrl = (id) => '/api/custom-modules/' + id + '.mjs'
 export const isRecord = (value) => Boolean(value && typeof value === 'object' && !Array.isArray(value))
 export const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
@@ -16,11 +16,12 @@ const objectKinds = [
   'pavilion', 'hui-pavilion', 'bathhouse', 'bridge', 'lantern', 'wagasa',
   'sakura-tree', 'willow-tree', 'pine-tree', 'torii', 'basin', 'rock',
   'obsidian-spire', 'brazier', 'neon-tower', 'lighthouse', 'clocktower', 'crystal-monolith', 'cabin',
+  'voxel-pagoda', 'concert-stage', 'lotus-cluster', 'coral-reef',
 ]
 const legacyKinds = ['pavilion', 'bridge', 'lantern', 'tree', 'rock']
 const weathers = ['petals', 'rain', 'snow', 'fireflies', 'lanterns', 'embers', 'none']
 const orbiters = ['cranes', 'boat', 'sea-train', 'sky-lanterns', 'none']
-const musicStyles = ['sakura', 'jiangnan', 'seatrain', 'nocturne', 'starlight']
+const musicStyles = ['sakura', 'jiangnan', 'seatrain', 'nocturne', 'starlight', 'dragon']
 
 const paletteColors = ['ground', 'rim', 'water', 'accent']
 const coverColors = ['bgTop', 'bgBottom', 'accent', 'moon', 'text']

@@ -4,8 +4,12 @@ import type { PlanarMirror } from '../engine/PlanarMirror'
 import type { AudioFeatures, WorldBlueprint } from '../types'
 import { archedBridge, gardenLantern, teaPavilion, wagasa, waterBasin } from './architecture'
 import { BlueprintNavigation } from './BlueprintNavigation'
+import { groundProp, tagInteractive } from '../engine/WorldInteraction'
+import { coralReef, voxelPagoda } from './voxel'
+import { FishSchool } from './seaLife'
+import { cliffLedges, lotusCluster } from './terrain'
 import {
-  alpineCabin, alpinePine, clocktower, crystalMonolith, fireBrazier, LavaStream, lighthouse,
+  alpineCabin, alpinePine, clocktower, concertStage, crystalMonolith, fireBrazier, LavaStream, lighthouse,
   mirrorShallows, neonTower, obsidianSpire, paving, torii, worldOrbiters, worldWeather,
 } from './blueprintScenery'
 import { floorHeight, walkableFloor } from './exploreNavigation'
@@ -29,6 +33,7 @@ export class BlueprintWorld implements WorldPlugin {
   private weather?: ReturnType<typeof worldWeather>
   private orbiters?: ReturnType<typeof worldOrbiters>
   private disposed = false
+  private fish?:FishSchool
 
   constructor(private readonly blueprint: WorldBlueprint) {
     const { seed, palette } = blueprint
@@ -55,6 +60,10 @@ export class BlueprintWorld implements WorldPlugin {
       vegetation.add(terrainGrasses(terrain, 760, seed, [palette.ground, palette.accent]))
     }
     if (blueprint.version === 2) {
+      vegetation.add(cliffLedges(terrain,seed,palette.rim,blueprint.terrain.mode==='snow-island'?'#e1ecff':blueprint.palette.foliage))
+      if(blueprint.musicProfile.style==='dragon') {
+        this.fish=new FishSchool(); vegetation.add(this.fish.mesh)
+      }
       if (blueprint.terrain.mode === 'courtyard') {
         this.courtyard = paving(terrain, seed, palette.rim)
         vegetation.add(this.courtyard)
@@ -64,20 +73,24 @@ export class BlueprintWorld implements WorldPlugin {
       this.orbiters = worldOrbiters(root, blueprint, terrain)
     }
     root.add(terrain.ground, terrain.rim, vegetation)
-    if (this.water) root.add(this.water.mesh)
-    if (this.sea) root.add(this.sea)
+    if (this.water) root.add(tagInteractive(this.water.mesh,this.water instanceof LavaStream?'fire':'water'))
+    if (this.sea) root.add(tagInteractive(this.sea,'water'))
     const detailedTrees = Math.min(940, Math.max(160, Math.round(5600 / Math.max(1,
       blueprint.objects.filter(({ kind }) => kind === 'sakura-tree' || kind === 'tree').length))))
     for (const object of blueprint.objects.slice(0, 80)) {
       const [x, z] = object.position
       if (!Number.isFinite(x) || !Number.isFinite(z) || Math.hypot(x, z) > blueprint.terrain.radius) continue
       const prop = this.makeProp(object.kind, Math.floor(rng() * 100_000), detailedTrees)
+      const kind=object.kind
+      const reaction=kind.includes('tree')||kind==='coral-reef'?'tree':kind==='brazier'||kind==='obsidian-spire'?'fire':kind==='lantern'||kind==='lotus-cluster'?'lantern':kind==='rock'?'stone':'building'
+      if(kind==='lotus-cluster') tagInteractive(prop,reaction)
+      else groundProp(prop,reaction,kind==='bridge'?-.126:kind==='rock'?1.45:kind==='lantern'?.1:reaction==='tree'?.16:kind.includes('pavilion')||kind==='concert-stage'||kind==='bathhouse'?.54:.244,kind==='rock'?.11:.008)
       prop.rotation.y += object.rotation ?? 0
       prop.scale.multiplyScalar(MathUtils.clamp(object.scale ?? 1, 0.12, 1.8))
       const mount = new Group()
       const height = Math.hypot(x, z) > terrain.radius && this.sea ? this.sea.position.y
         : object.kind === 'bridge' && terrain.stream ? .103 : terrain.height(x, z)
-      mount.position.set(x, height - .005, z)
+      mount.position.set(x,kind==='lotus-cluster' && terrain.stream?.width(z) ? .069 : kind==='lotus-cluster' && this.sea ? .078 : height-.005,z)
       mount.add(prop)
       root.add(mount)
       if (object.kind === 'bridge' || object.kind === 'pavilion' || object.kind === 'hui-pavilion' || object.kind === 'bathhouse') {
@@ -113,6 +126,10 @@ export class BlueprintWorld implements WorldPlugin {
     const { accent, rim, water } = blueprint.palette
     const snow = modern?.terrain.mode === 'snow-island'
     switch (kind) {
+      case 'concert-stage': return concertStage(accent,glow??'#ff61ce')
+      case 'voxel-pagoda': return voxelPagoda()
+      case 'lotus-cluster': return lotusCluster()
+      case 'coral-reef': return coralReef(seed)
       case 'pavilion': return teaPavilion(roof, glow).pavilion
       case 'hui-pavilion': return waterPavilion(roof, glow).mesh
       case 'bathhouse': return bathhouse(roof, glow).building
@@ -136,7 +153,10 @@ export class BlueprintWorld implements WorldPlugin {
     }
   }
 
+  onInteract(hit:import('../engine/WorldInteraction').WorldHit) { this.fish?.scatter(hit.localPoint) }
+
   update(_dt: number, elapsed: number, growth: number, audio: AudioFeatures) {
+    this.fish?.update(Math.min(.04,_dt),elapsed)
     this.terrain.update(growth)
     this.water?.update(elapsed, growth, audio)
     if (this.sea) {
@@ -148,6 +168,7 @@ export class BlueprintWorld implements WorldPlugin {
     }
     this.vegetation.visible = growth > 0.43
     for (const { mount, prop, from } of this.objects) {
+      prop.userData.animate?.(elapsed,audio)
       grow(mount, spring(from, Math.min(1, from + 0.37), growth))
       const flame = prop.userData.flameGroup as Group | undefined
       if (flame) {
