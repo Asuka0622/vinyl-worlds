@@ -12,7 +12,7 @@ export class PlanarMirror extends Reflector {
     const reflect = this.onBeforeRender
     let frame = 0
     this.onBeforeRender = (...args) => {
-      if (reflecting || frame++ % interval !== 0) return
+      if (reflecting || args[1].overrideMaterial || frame++ % interval !== 0) return
       reflecting = true
       try {
         this.getReflectionCamera(args[2]).layers.disable(ATMOSPHERE_LAYER)

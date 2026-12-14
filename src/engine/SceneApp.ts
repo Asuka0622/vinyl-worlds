@@ -1,11 +1,13 @@
 import {
   ACESFilmicToneMapping, Color, DirectionalLight, HalfFloatType, HemisphereLight, MathUtils,
   PCFShadowMap, PerspectiveCamera, Raycaster, Scene, SRGBColorSpace, Vector2, Vector3,
-  WebGLRenderer, WebGLRenderTarget,
+  Mesh, WebGLRenderer, WebGLRenderTarget,
 } from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js'
+import { CinemaGradePass } from './CinemaGradePass'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
@@ -28,6 +30,31 @@ import { VideoRecorder } from './VideoRecorder'
 interface TrackOptions { instant?: boolean; progress?: number }
 
 export type RenderQuality = 'ultra' | 'balanced'
+class SolidGTAO extends GTAOPass {
+  private readonly hidden: Mesh[] = []
+
+  override render(...args: Parameters<GTAOPass['render']>) {
+    this.scene.traverseVisible(object => {
+      if (object instanceof Mesh && !Array.isArray(object.material) && !object.material.depthWrite) {
+        this.hidden.push(object)
+        object.visible = false
+      }
+    })
+    try {
+      super.render(...args)
+    } finally {
+      for (const object of this.hidden) object.visible = true
+      this.hidden.length = 0
+    }
+  }
+
+  override dispose() {
+    super.dispose()
+    this.gtaoMaterial.dispose()
+    this.blendMaterial.dispose()
+  }
+}
+
 const qualityProfiles = {
   ultra: { pixelRatioCap: 2, samples: 4, shadowMapSize: 2048 },
   balanced: { pixelRatioCap: 1.5, samples: 2, shadowMapSize: 1024 },
@@ -82,6 +109,9 @@ export class SceneApp {
   private readonly composer: EffectComposer
   private readonly scene = new Scene()
   private readonly camera = new PerspectiveCamera(34, 1, 0.1, 125)
+  private readonly ao = new SolidGTAO(this.scene, this.camera, 1, 1)
+  private readonly grade = new CinemaGradePass()
+  private animationFrame = 0
   private readonly controls: OrbitControls
   private readonly explore: ExploreController
   private readonly maxSamples: number
@@ -91,7 +121,7 @@ export class SceneApp {
   private readonly backdrop: BackdropRig
   private readonly key = new DirectionalLight('#f9d1be', 1.84)
   private readonly fill = new DirectionalLight('#8caff4', 0.88)
-  private readonly hemi = new HemisphereLight('#a9bdec', '#695269', 0.79)
+  private readonly hemi = new HemisphereLight('#a9bdec', '#695269', 0.57)
   private world: WorldPlugin
   private current = WORLDS.sakura
   private transition?: Switch
@@ -162,11 +192,12 @@ export class SceneApp {
     this.maxSamples = Math.min(this.renderer.capabilities.maxSamples, Math.max(0, ...hdrSamples))
     this.composer = new EffectComposer(this.renderer, this.composerTarget())
     this.composer.addPass(new RenderPass(this.scene, this.camera))
+    this.ao.updateGtaoMaterial({ radius: .36, distanceExponent: 1.75, thickness: .85, scale: 1.05, samples: 12 })
+    this.ao.blendIntensity = .72
+    this.composer.addPass(this.ao)
     this.composer.addPass(new UnrealBloomPass(new Vector2(1, 1), 0.13, 0.34, 1.08))
-    const output = new OutputPass()
-    // This pass writes to the canvas. Keep the same multisampled scene buffer on the next frame.
-    output.needsSwap = false
-    this.composer.addPass(output)
+    this.composer.addPass(new OutputPass())
+    this.composer.addPass(this.grade)
 
     const room = new RoomEnvironment()
     const pmrem = new PMREMGenerator(this.renderer)
@@ -239,7 +270,13 @@ export class SceneApp {
     })
     window.addEventListener('error', (event) => { if (event.message) this.collectError(event.message) })
     window.addEventListener('unhandledrejection', (event) => this.collectError(String(event.reason)))
-    requestAnimationFrame(this.frame)
+    this.animationFrame = requestAnimationFrame(this.frame)
+    window.addEventListener('pagehide', event => {
+      if (event.persisted) return
+      cancelAnimationFrame(this.animationFrame)
+      for (const pass of this.composer.passes) pass.dispose()
+      this.composer.dispose()
+    })
   }
 
   private resize = () => {
@@ -269,6 +306,7 @@ export class SceneApp {
   setQuality(mode: RenderQuality) {
     if (!Object.hasOwn(qualityProfiles, mode) || mode === this.quality) return
     this.quality = mode
+    this.ao.enabled = mode === 'ultra'
     const shadow = this.key.shadow
     shadow.map?.dispose()
     shadow.map = null
@@ -704,7 +742,7 @@ export class SceneApp {
   }
 
   private frame = (stamp: number) => {
-    requestAnimationFrame(this.frame)
+    this.animationFrame = requestAnimationFrame(this.frame)
     const realDt = this.lastFrame ? (stamp - this.lastFrame) * 0.001 : 1 / 60
     const dt = Math.min(realDt, 0.10)
     this.lastFrame = stamp
@@ -747,7 +785,7 @@ export class SceneApp {
     this.density=MathUtils.lerp(this.density,mood[4]||sky.mist,blend)
     this.exposure=MathUtils.lerp(this.exposure,mood[5],blend)
     this.key.intensity = (1.84 + 0.19 * audio.bass + 0.09 * audio.beat)*this.exposure
-    this.hemi.intensity=.79*this.exposure
+    this.hemi.intensity=.57*this.exposure
     this.fill.intensity=.88*this.exposure
     if(!this.transition) this.backdrop.applyTheme(sky,sky,1)
     this.backdrop.mood(this.skyTint,this.moodWeight,this.density)
@@ -772,6 +810,7 @@ export class SceneApp {
     const shadowInterval = this.explore.ownsCamera || this.requestedPlay || this.transition ? 5 : this.showcase ? 7 : 18
     this.renderer.shadowMap.needsUpdate = this.shadowsDirty || this.shadowFrame++ % shadowInterval === 0
     this.shadowsDirty = false
+    this.grade.uniforms.overview.value = 1 - smooth(0, .94, this.explore.immersion)
     this.composer.render(dt)
     this.calls = this.renderer.info.render.calls
     this.triangles = this.renderer.info.render.triangles

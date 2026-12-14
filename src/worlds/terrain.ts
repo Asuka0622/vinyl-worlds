@@ -1,11 +1,12 @@
 import {
   Group,
-  Color, DoubleSide, IcosahedronGeometry, InstancedMesh, Mesh, MeshStandardMaterial, Object3D,
+  Color, DoubleSide, InstancedMesh, Mesh, MeshStandardMaterial, Object3D,
   ShaderMaterial, SphereGeometry, Vector3, Vector4,
 } from 'three'
 import { canvas, paintVertices, physical, random, repeating, standard, surface, TAU } from '../engine/geometry'
 import { surfaceDetail } from '../engine/surfaceDetail'
-import { batchStatic, box, contactShadow, meshBatch } from '../engine/geometry'
+import { batchStatic, beveledBox, contactShadow, meshBatch, smooth } from '../engine/geometry'
+import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js'
 import type { AudioFeatures } from '../types'
 
 export interface Stream {
@@ -270,7 +271,7 @@ export function terrainGrasses(terrain: IslandTerrain, count: number, seed: numb
 }
 
 export function terrainPebbles(terrain: IslandTerrain, count: number, seed: number, bankPebbles = 0) {
-  const pebble = new IcosahedronGeometry(1, 0)
+  const pebble = new SphereGeometry(1, 8, 6)
   const stones = new InstancedMesh(pebble, standard('#e1e2d7', 0.72, 0.08), count)
   const rng = random(seed)
   const dummy = new Object3D()
@@ -291,32 +292,91 @@ export function terrainPebbles(terrain: IslandTerrain, count: number, seed: numb
     dummy.scale.set(size * 1.68, size * (0.36 + rng() * 0.32), size)
     dummy.updateMatrix()
     stones.setMatrixAt(i, dummy.matrix)
-    color.setHSL((atBank ? 0.32 : 0.47) + 0.12 * rng(), 0.08 + rng() * 0.19, 0.13 + rng() * 0.35)
+    color.setHSL((atBank ? 0.32 : 0.47) + 0.12 * rng(), 0.08 + rng() * 0.19, 0.045 + rng() * 0.13)
     stones.setColorAt(i, color)
   }
   stones.receiveShadow = true
   return stones
 }
 
+const geology = new ImprovedNoise()
+type Biome = 'garden' | 'lava' | 'abyss' | 'snow'
+
+export function stoneMaterial(biome: Biome = 'garden', waterline = .06) {
+  const material = surfaceDetail(new MeshStandardMaterial({ vertexColors: true, flatShading: false,
+    roughness: biome === 'lava' ? .47 : .87, metalness: biome === 'lava' ? .26 : .06 }), 'stone', .91)
+  material.onBeforeCompile = shader => {
+    shader.uniforms.waterline = { value: waterline }
+    shader.vertexShader = 'varying float rockHeight;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nrockHeight=position.y;')
+    shader.fragmentShader = 'varying float rockHeight; uniform float waterline;\n' + shader.fragmentShader.replace(
+      '#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        float dry=smoothstep(waterline-.015,waterline+.035,rockHeight);
+        roughnessFactor=mix(.19,roughnessFactor,dry);
+        diffuseColor.rgb=mix(vec3(.011,.017,.021),diffuseColor.rgb,.13+.87*dry);`)
+    if (biome === 'lava') shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(.19,.028,.004)*(1.-dry)*(.55-.42*normal.y);')
+  }
+  material.customProgramCacheKey = () => 'strata-' + biome
+  return material
+}
+
+export function sculptedRock(seed: number, biome: Biome = 'garden', tint = '#414c50') {
+  const rock = new SphereGeometry(1, 24, 18), points = rock.attributes.position
+  const fissures = new Float32Array(points.count), offset = seed * 3.713
+  for (let index = 0; index < points.count; index++) {
+    const xpos = points.getX(index), height = points.getY(index), zpos = points.getZ(index)
+    const fold = geology.noise(xpos + offset, height * 1.4, zpos + .42)
+    const bed = height + .085 * fold + .067 * xpos
+    let ridge = 0
+    for (let octave = 0; octave < 4; octave++) {
+      const frequency = 1.55 * 2.07 ** octave
+      const sample = geology.noise(xpos * frequency + offset, bed * frequency * 1.45, zpos * frequency)
+      ridge += (1 - Math.abs(sample)) ** 3 * .52 ** octave
+    }
+    const seam = Math.exp(-8 * (1 + Math.sin(bed * 16 + offset)))
+    fissures[index] = Math.min(1, .76 * seam + .55 * Math.max(0, 1 - ridge))
+    const span = 1 + .26 * fold + .16 * (ridge - .8) - .085 * seam
+    const shelf = .79 * Math.tanh(height * 1.52) + .037 * Math.sin(bed * 16 + offset)
+    points.setXYZ(index, xpos * span + .17 * height, shelf + .13 * fold + .045 * ridge, zpos * span)
+  }
+  rock.computeVertexNormals()
+  const normals = rock.attributes.normal, average = new Vector3(), other = new Vector3()
+  for (let row = 0; row <= 18; row++) {
+    const first = row * 25, last = first + 24
+    average.fromBufferAttribute(normals, first).add(other.fromBufferAttribute(normals, last)).normalize()
+    for (const index of [first,last]) normals.setXYZ(index, average.x, average.y, average.z)
+  }
+  const dark = new Color(biome === 'lava' ? '#130f18' : biome === 'abyss' ? '#091829' : '#364045')
+  const light = new Color(biome === 'lava' ? '#322631' : biome === 'abyss' ? '#183950' : '#4b5657')
+  if (biome === 'garden') light.lerp(new Color(tint), .09)
+  const moss = new Color('#354f34'), tips = new Color('#4c6642'), snow = new Color('#dce8ef')
+  const color = new Color(), cap = new Color()
+  return paintVertices(rock, (xpos, height, zpos, index) => {
+    const grain = geology.noise(xpos*9, height*13+offset, zpos*9) + .44*geology.noise(xpos*24+offset,height*25,zpos*24)
+    color.copy(dark).lerp(light, .5 + .26*Math.sin(height*29+grain*3) + .22*grain)
+    const ledge = smooth(.65,.87,normals.getY(index))*smooth(.24,.57,height+grain*.32)
+    if (biome === 'garden') color.lerp(cap.copy(moss).lerp(tips,.5+.52*grain),ledge)
+    if (biome === 'snow') color.lerp(snow,ledge)
+    return color.multiplyScalar((1-.45*fissures[index])*(1+.22*grain))
+  })
+}
+
 export function placedRock(color: string, scale: Vector3, seed: number, cap?: string) {
-  const rng = random(seed)
-  const tone = new Color(color)
-  const top = cap ? new Color(cap) : null
-  const rock = new Mesh(paintVertices(new IcosahedronGeometry(1, 1), (x, y, z) => {
-    const face = tone.clone().multiplyScalar(0.59 + rng() * 0.56)
-    return top ? face.lerp(top, Math.min(0.88, Math.max(0, (y - 0.19 + Math.sin(x * 6 + z * 5) * 0.18) * 1.46))) : face
-  }),
-    surfaceDetail(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.79, metalness: 0.05 }), 'stone', 0.67))
+  const biome = cap === 'lava' ? 'lava' : cap === '#e5eff7' ? 'snow' : 'garden'
+  const rock = new Mesh(sculptedRock(seed, biome, color), stoneMaterial(biome, -.48))
   rock.scale.copy(scale)
   rock.castShadow = rock.receiveShadow = true
   return rock
 }
 
 export function lotusCluster() {
-  const group=new Group(), pad=physical('#248269',.28,.04,.6)
-  const petals=[physical('#ee689f',.38,.02,.38),physical('#ffb4ce',.32,.02,.42),physical('#fff2de',.25,.02,.39)]
+  const group=new Group(), pads=['#17463b','#28584a','#244939'].map(tone=>physical(tone,.47,.02,.25))
+  const petals=['#cb8593','#efbcc0','#ffebda'].map(tone=>physical(tone,.46,.01,.17))
+  for(const petal of petals) { petal.transparent=true; petal.opacity=.91 }
   const heart=standard('#ffd264')
   for(let flower=0;flower<5;flower++) {
+    const pad=pads[flower%3]
     const angle=flower*2.4, radius=flower?.095:0
     const xpos=Math.sin(angle)*radius,zpos=Math.cos(angle)*radius
     const leaf=new Mesh(surface(22,4,(u,v)=>[Math.sin(u*6)*.068*v,.006*v*v+.002*Math.sin(u*20)*v,Math.cos(u*6)*.063*v]),pad)
@@ -324,30 +384,40 @@ export function lotusCluster() {
     if(flower>2) continue
     for(let layer=0;layer<3;layer++) for(let index=0;index<8;index++) {
       const petal=new Mesh(new SphereGeometry(1,8,5),petals[layer])
-      const turn=index*TAU/8+layer*.37, spread=.024-layer*.006
-      petal.position.set(xpos+spread*Math.sin(turn),.029+layer*.007,zpos+spread*Math.cos(turn))
-      petal.scale.set(.014,.033-layer*.004,.006);petal.rotation.set(1.14-layer*.34,turn,0,'YXZ');group.add(petal)
+      const turn=index*TAU/8+layer*.37, spread=.017-layer*.0042
+      petal.position.set(xpos+spread*Math.sin(turn),.021+layer*.005,zpos+spread*Math.cos(turn))
+      petal.scale.set(.01,.023-layer*.0028,.0042);petal.rotation.set(1.14-layer*.34,turn,0,'YXZ');group.add(petal)
     }
-    const bud=new Mesh(new SphereGeometry(.012,8,6),heart);bud.position.set(xpos,.052,zpos);group.add(bud)
+    const bud=new Mesh(new SphereGeometry(.0084,10,7),heart);bud.position.set(xpos,.037,zpos);group.add(bud)
   }
   return batchStatic(group)
 }
 
-function crag(stone:string,moss:string,seed:number) {
-  const rock=new IcosahedronGeometry(1,1), positions=rock.attributes.position
-  for(let index=0;index<positions.count;index++) {
-    const xpos=positions.getX(index), height=positions.getY(index), zpos=positions.getZ(index)
-    const fracture=1+.14*Math.sin(xpos*7+zpos*9+seed)+.07*Math.cos(height*13+seed)
-    positions.setXYZ(index,xpos*fracture+.24*height,Math.min(.67,height*fracture),zpos*fracture)
+function shorePlants(roots: Vector3[], seed: number) {
+  const rng = random(seed), dummy = new Object3D()
+  const blade = surface(2, 7, (across, along) => [
+    (across-.5)*Math.sin(Math.PI*along)**.65, along-.72*along**3, along**1.4+.045*Math.abs(across-.5),
+  ])
+  const base = new Color('#163b30'), tip = new Color('#9a994e')
+  paintVertices(blade, (_,__,___,index) => base.clone().lerp(tip,(index/23)**1.7))
+  const plants = new InstancedMesh(blade, new MeshStandardMaterial({vertexColors:true,side:DoubleSide,roughness:.84}), roots.length*44)
+  let cursor = 0
+  for (const root of roots) for (let leaf=0;leaf<44;leaf++) {
+    const angle=leaf*2.4+rng()*.45, reed=leaf<9, fern=leaf>=27
+    const length=.052+rng()*.09
+    dummy.position.copy(root)
+    dummy.position.x+=.029*Math.sin(angle); dummy.position.z+=.029*Math.cos(angle)
+    dummy.rotation.set(reed?-.98:fern?.32:-.48+rng()*.52,angle,0,'YXZ')
+    dummy.scale.set(reed?.003:fern?.009:.018,length,reed?length*1.25:length*.79)
+    dummy.updateMatrix();plants.setMatrixAt(cursor,dummy.matrix)
+    plants.setColorAt(cursor++,new Color().setScalar(.5+.64*rng()))
   }
-  rock.computeVertexNormals()
-  return paintVertices(rock,(xpos,height,zpos)=>new Color(stone)
-    .lerp(new Color(moss),Math.max(0,Math.min(1,(height-.29+.18*Math.sin(seed+xpos*5+zpos*6))*3)))
-    .multiplyScalar(.74+.42*height+.14*Math.sin(seed+xpos*12+zpos*4)))
+  plants.receiveShadow=true
+  return plants
 }
 
-export function createOuterShoreline(theme:{stone:string;moss:string;lotus:boolean;sparse:boolean}) {
-  const group=new Group(), rng=random(9381), rocks=[], leaves=[]
+export function createOuterShoreline(theme:{stone:string;biome:Biome;lotus:boolean;sparse:boolean}) {
+  const group=new Group(), rng=random(9381), rocks=[], roots:Vector3[]=[]
   const blooms=theme.lotus?lotusCluster():undefined
   for(let index=0;index<(theme.sparse?8:34);index++) {
     const angle=index*2.4, radius=(theme.sparse?2.4:1.14)+rng()**3*2.9
@@ -355,30 +425,26 @@ export function createOuterShoreline(theme:{stone:string;moss:string;lotus:boole
     const size=(.072+rng()*.16)*(zpos>.5?.67:1.18)
     for(let layer=0;layer<5;layer++) {
       const span=size*(1-layer*.134)
-      rocks.push(crag(theme.stone,theme.moss,index+layer).scale(span*1.24,span*.83,span)
-        .rotateY(angle+layer).translate(xpos+size*.65*Math.sin(layer*2),size*(.18+layer*.12),zpos+size*.49*Math.cos(layer*3)))
+      const center=new Vector3(xpos+size*.65*Math.sin(layer*2),size*(.18+layer*.12),zpos+size*.49*Math.cos(layer*3))
+      const rock=sculptedRock(index*5+layer,theme.biome,theme.stone).scale(span*1.24,span*.83,span)
+        .rotateY(angle+layer).translate(center.x,center.y,center.z)
+      rocks.push(rock)
+      if(blooms && layer>=3) roots.push(new Vector3().fromBufferAttribute(rock.attributes.position,0).setY(rock.attributes.position.getY(0)-.011))
     }
-    if(blooms) {
-      for(let leaf=0;leaf<26;leaf++) {
-        const turn=leaf*2.4
-        leaves.push(new IcosahedronGeometry(1,0).scale(.013,.019+rng()*.056,.012).rotateZ(.2+rng()).rotateY(turn)
-          .translate(xpos+size*.4*Math.cos(turn),size*.87,zpos+size*.4*Math.sin(turn)))
-      }
-      if(index%2===0) {
-        const cluster=blooms.clone()
-        cluster.position.set(xpos+.24,.002,zpos+.16); cluster.rotation.y=angle; cluster.scale.setScalar(.5+rng()*.55)
-        group.add(cluster)
-      }
+    if(blooms && index%2===0) {
+      const cluster=blooms.clone()
+      cluster.position.set(xpos+.24,.002,zpos+.16); cluster.rotation.y=angle; cluster.scale.setScalar(.5+rng()*.55)
+      group.add(cluster)
     }
   }
-  group.add(meshBatch(rocks,surfaceDetail(new MeshStandardMaterial({vertexColors:true,flatShading:true}),'stone',.78)))
-  if(leaves.length) group.add(meshBatch(leaves,standard(theme.moss)))
-  return batchStatic(group)
+  const coast=batchStatic(group)
+  coast.add(meshBatch(rocks,stoneMaterial(theme.biome,.014)))
+  if(roots.length) coast.add(shorePlants(roots,9381))
+  return coast
 }
 
-export function cliffLedges(terrain:IslandTerrain,seed:number,stone:string,moss:string) {
-  const rng=random(seed),group=new Group(),pieces=[]
-  const material=surfaceDetail(standard(stone,.83),'stone',.72)
+export function cliffLedges(terrain:IslandTerrain,seed:number,stone:string,biome:Biome='garden') {
+  const rng=random(seed),group=new Group(),pieces=[], roots:Vector3[]=[]
   for(let index=0;index<42;index++) {
     const angle=index*TAU/42, radius=shore(angle,terrain.radius)*(.91+rng()*.056)
     const xpos=radius*Math.cos(angle),zpos=radius*Math.sin(angle)
@@ -386,19 +452,33 @@ export function cliffLedges(terrain:IslandTerrain,seed:number,stone:string,moss:
     const height=terrain.height(xpos,zpos)
     for(let layer=0;layer<3;layer++) {
       const size=.13+rng()*.08-layer*.023
-      pieces.push(crag(stone,layer===2?moss:stone,index+layer)
-        .scale(size,.049+rng()*.076,size*.72).rotateY(-angle+1.57+rng()*.39).translate(xpos,height-.109+layer*.048,zpos))
+      const rock=sculptedRock(seed+index*3+layer,biome,stone)
+        .scale(size,.049+rng()*.076,size*.72).rotateY(-angle+1.57+rng()*.39).translate(xpos,height-.109+layer*.048,zpos)
+      pieces.push(rock)
+      if(biome==='garden' && layer===2 && index%5!==0) {
+        const root=new Vector3().fromBufferAttribute(rock.attributes.position,0)
+        root.y-=.012; roots.push(root)
+      }
     }
     const shade=contactShadow(.16,.13);shade.position.set(xpos,height+.003,zpos);group.add(shade)
   }
-  if(pieces.length) group.add(meshBatch(pieces,surfaceDetail(new MeshStandardMaterial({vertexColors:true,flatShading:true}),'stone',.67)))
-  const steps=new Group()
+  if(pieces.length) group.add(meshBatch(pieces,stoneMaterial(biome)))
+  if(biome==='lava'||biome==='abyss') return group
+  const steps=new Group(), curb=surfaceDetail(standard('#374541',.87),'stone',.94)
+  const treads=['#485356','#545f60','#505858'].map(tone=>surfaceDetail(standard(tone,.81),'pavers',.97))
   for(let index=0;index<8;index++) {
     const zpos=terrain.radius*(.77-index*.071),xpos=.29+.047*Math.sin(index*.47)
     if(terrain.stream && Math.abs(xpos-terrain.stream.center(zpos))<terrain.stream.width(zpos)+.08) continue
-    const slab=box(.185+rng()*.023,.046+index*.007,terrain.radius*.079,material,xpos,.108+index*.004,zpos)
-    slab.rotation.y=rng()*.12-.06;steps.add(slab)
+    const width=.187+rng()*.012, top=.132+index*.0075+rng()*.002, depth=terrain.radius*.071
+    const slab=beveledBox(width,.053,depth,.004,treads[index%3],xpos,top-.0265,zpos)
+    slab.rotation.y=rng()*.046-.023;steps.add(slab)
+    for(const sign of [-1,1]) {
+      const edge=xpos+sign*(width*.5+.01)
+      steps.add(beveledBox(.026,.066,depth*.99,.004,curb,edge,top-.014,zpos))
+      if(index%3===1 && biome==='garden') roots.push(new Vector3(edge+sign*.02,top-.018,zpos))
+    }
   }
+  if(roots.length) group.add(shorePlants(roots,seed))
   group.add(batchStatic(steps));return group
 }
 

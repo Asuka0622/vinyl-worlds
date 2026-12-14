@@ -58,11 +58,14 @@ export class BlueprintWorld implements WorldPlugin {
     const { seed, palette } = blueprint
     const rng = random(seed)
     if (blueprint.version === 1 || blueprint.terrain.mode === 'island') {
-      if(blueprint.version===1) vegetation.add(cliffLedges(terrain,seed,palette.rim,palette.ground))
+      if(blueprint.version===1) vegetation.add(cliffLedges(terrain,seed,palette.rim,'garden'))
       vegetation.add(terrainGrasses(terrain, 760, seed, [palette.ground, palette.accent]))
     }
     if (blueprint.version === 2) {
-      vegetation.add(cliffLedges(terrain,seed,palette.rim,blueprint.terrain.mode==='snow-island'?'#e1ecff':blueprint.palette.foliage))
+      const biome = blueprint.terrain.mode === 'snow-island' ? 'snow'
+        : blueprint.terrain.mode === 'volcanic' ? 'lava'
+        : blueprint.musicProfile.style === 'dragon' ? 'abyss' : 'garden'
+      vegetation.add(cliffLedges(terrain,seed,palette.rim,biome))
       if(blueprint.musicProfile.style==='dragon') {
         this.fish=new FishSchool(); vegetation.add(this.fish.mesh)
       }

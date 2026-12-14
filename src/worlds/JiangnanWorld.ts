@@ -431,7 +431,7 @@ export class JiangnanWorld implements WorldPlugin {
     this.lanterns.forEach(lantern=>tagInteractive(lantern,'lantern'))
     const courts = this.courts
     courts.add(this.pavers, terrainPebbles(this.stone, 310, 643))
-    courts.add(cliffLedges(this.stone,846,'#59676b','#65846a'))
+    courts.add(cliffLedges(this.stone,846,'#59676b','garden'))
     this.props.push({ object: courts, start: 0.35 })
     this.mount(this.pavilion.mesh, 0.26, -0.23, 0.43)
     this.pavilion.mesh.rotation.y = -0.19

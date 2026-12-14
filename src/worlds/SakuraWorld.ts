@@ -51,7 +51,7 @@ export class SakuraWorld implements WorldPlugin {
     this.koi.shoal.forEach(mesh=>tagInteractive(mesh,'creature',hit=>this.koi.scatter(hit.localPoint.x,hit.localPoint.z)))
     groundProp(this.companion,'tree',.14)
     this.undergrowth.add(
-      cliffLedges(this.island,314,'#736c65','#79a05a'),
+      cliffLedges(this.island,314,'#736c65','garden'),
       terrainPebbles(this.island, 420, 40, 92),
       riverPebbles(this.island, river, 174),
       terrainGrasses(this.island, 2200, 371, ['#778d6a', '#89a68a', '#55746a', '#9aa28a', '#507675']),

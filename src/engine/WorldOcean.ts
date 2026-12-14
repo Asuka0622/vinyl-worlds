@@ -106,7 +106,7 @@ export class WorldOcean {
     this.lanterns.material.color.set(city?track.accent:'#ffb963').multiplyScalar(2.6)
     const rng = random(blueprint?.seed ?? 417)
     const coast = createOuterShoreline({stone:blueprint?.palette.rim ?? (abyss?'#123657':'#605e61'),
-      moss:mode==='snow-island'?'#eaf5ff':lava?'#382633':abyss?'#166789':city?'#293148':'#588150',
+      biome:mode==='snow-island'?'snow':lava?'lava':abyss?'abyss':'garden',
       lotus: !lava && !abyss && !city && !train && mode!=='snow-island', sparse:train || mode==='mirror-sea'})
     coast.position.y = this.surface.position.y
     this.scenery.add(coast)
