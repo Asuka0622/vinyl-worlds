@@ -21,6 +21,8 @@ import { AudioEngine } from './AudioEngine'
 import { AtmosphereFX, moods } from './AtmosphereFX'
 import { WorldInteraction } from './WorldInteraction'
 import { BackdropRig } from './BackdropRig'
+import { GaussianSplatLayer } from './GaussianSplatLayer'
+import { createWorldSplats } from '../worlds/gaussianPresets'
 import { ExploreController } from './ExploreController'
 import { clamp01, setTextureAnisotropy, smooth, TAU } from './geometry'
 import { ATMOSPHERE_LAYER } from './PlanarMirror'
@@ -123,6 +125,7 @@ export class SceneApp {
   private readonly fill = new DirectionalLight('#8caff4', 0.88)
   private readonly hemi = new HemisphereLight('#a9bdec', '#695269', 0.57)
   private world: WorldPlugin
+  private worldSplats?: GaussianSplatLayer
   private current = WORLDS.sakura
   private transition?: Switch
   private next?: { track: TrackId; options: TrackOptions }
@@ -225,6 +228,8 @@ export class SceneApp {
     this.backdrop = new BackdropRig(WORLDS.sakura.sky, anisotropy)
     this.world = createWorld(this.current, this.workshopFallback)
     this.world.build(this.turntable.island)
+    this.replaceWorldSplats(this.current.track.id)
+    this.backdrop.setSplatQuality(this.quality)
     this.atmosphere.root.traverse(child=>child.layers.set(ATMOSPHERE_LAYER))
     this.turntable.island.add(this.atmosphere.root)
     this.turntable.island.add(this.ocean.worldExtension)
@@ -275,6 +280,8 @@ export class SceneApp {
     window.addEventListener('pagehide', event => {
       if (event.persisted) return
       cancelAnimationFrame(this.animationFrame)
+      this.worldSplats?.dispose()
+      this.backdrop.disposeSplats()
       for (const pass of this.composer.passes) pass.dispose()
       this.composer.dispose()
     })
@@ -307,6 +314,8 @@ export class SceneApp {
   setQuality(mode: RenderQuality) {
     if (!Object.hasOwn(qualityProfiles, mode) || mode === this.quality) return
     this.quality = mode
+    this.worldSplats?.setQuality(mode)
+    this.backdrop.setSplatQuality(mode)
     this.ao.enabled = mode === 'ultra'
     const shadow = this.key.shadow
     shadow.map?.dispose()
@@ -391,6 +400,9 @@ export class SceneApp {
       shadowMapSize: this.key.shadow.mapSize.x, width: this.canvas.width, height: this.canvas.height,
       fps: this.fps, exploreMode: this.explore.active, quality: this.quality, stageMode: this.stageMode,
       cameraPosition: this.camera.position.toArray(), cameraRotation: this.camera.quaternion.toArray(),
+      splatInstances: this.worldSplats?.mesh.visible ? this.worldSplats.mesh.geometry.instanceCount : 0,
+      backdropSplatInstances: this.backdrop.getSplatInstances(),
+      gpuResources: { ...this.renderer.info.memory },
     }
   }
 
@@ -517,12 +529,25 @@ export class SceneApp {
     void this.audio.forgetTrack(id).catch(() => this.onNotice('本机音频缓存未能移除。'))
   }
 
+  private replaceWorldSplats(theme: string) {
+    this.worldSplats?.dispose()
+    const island = this.turntable.island
+    const points = createWorldSplats(theme, island)
+    this.worldSplats = points.length ? new GaussianSplatLayer(points, {
+      growthWidth: .16, drift: .009, nearFade: .065, renderOrder: 7,
+    }) : undefined
+    if (!this.worldSplats) return
+    this.worldSplats.setQuality(this.quality)
+    island.add(this.worldSplats.mesh)
+  }
+
   private swap(world: WorldDefinition) {
     if (world !== this.current) {
       this.interaction.reset()
       this.world.dispose()
       this.world = createWorld(world, this.workshopFallback)
       this.world.build(this.turntable.island)
+      this.replaceWorldSplats(world.track.id)
       this.world.setBoundless?.(this.stageMode === 'world')
       this.ocean.configure(world)
       this.album.setTrack(world.track, world.cover)
@@ -548,6 +573,7 @@ export class SceneApp {
     this.turntable.applyTheme(a.turntable, b.turntable, progress)
     this.turntable.fadeDetails(a.track.id, b.track.id, progress)
     this.backdrop.applyTheme(a.sky, b.sky, progress)
+    this.backdrop.applySplatTheme(a.track.id, b.track.id, progress)
     this.key.color.set(a.sky.key).lerp(this.tint.set(b.sky.key), progress)
     this.fill.color.set(a.sky.fill).lerp(this.tint.set(b.sky.fill), progress)
   }
@@ -778,6 +804,7 @@ export class SceneApp {
     this.turntable.updateSpin(this.rotation)
     this.interaction.restore()
     this.world.update(dt, this.worldTime, this.visibleGrowth, audio)
+    this.worldSplats?.update(this.elapsed, this.visibleGrowth, audio)
     this.interaction.update(dt)
     const sky=this.current.sky, mood=moods[this.mood]
     const blend=1-Math.exp(-dt*3.4)
@@ -793,11 +820,14 @@ export class SceneApp {
     this.key.intensity = (1.84 + 0.19 * audio.bass + 0.09 * audio.beat)*this.exposure
     this.hemi.intensity=.57*this.exposure
     this.fill.intensity=.88*this.exposure
-    if(!this.transition) this.backdrop.applyTheme(sky,sky,1)
+    if (!this.transition) {
+      this.backdrop.applyTheme(sky, sky, 1)
+      this.backdrop.applySplatTheme(this.track, this.track, 1)
+    }
     this.backdrop.mood(this.skyTint,this.moodWeight,this.density)
     this.atmosphere.root.rotation.y=-this.turntable.record.rotation.y
     this.atmosphere.update(this.elapsed,this.visibleGrowth,audio,this.current.musicProfile?.style==='dragon',this.key.color,this.density,this.stageMode==='world')
-    this.backdrop.update(this.elapsed, audio, this.explore.immersion)
+    this.backdrop.update(this.elapsed, audio, this.explore.immersion, dt)
     if (this.stageMode === 'world') this.ocean.update(this.elapsed, this.visibleGrowth, this.skyTint, this.moodWeight)
     if (this.explore.ownsCamera) {
       this.explore.update(dt, this.returnCamera, this.heroFov)

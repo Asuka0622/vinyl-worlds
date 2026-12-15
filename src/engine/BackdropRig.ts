@@ -6,6 +6,9 @@ import type { AudioFeatures, SkyTheme } from '../types'
 import { petalGeometry } from './floralGeometry'
 import { canvas, physical, random, repeating, TAU, texture } from './geometry'
 import { ATMOSPHERE_LAYER, PlanarMirror } from './PlanarMirror'
+import { GaussianSplatLayer } from './GaussianSplatLayer'
+import { createBackdropSplats } from './gaussianBackdrop'
+import type { RenderQuality } from './SceneApp'
 
 export const moonBearing = 0.334
 const exploreSkyOffset = -0.035
@@ -409,6 +412,9 @@ export class BackdropRig {
   private readonly petals: InstancedMesh
   private readonly droplets: InstancedMesh
   private readonly deskWarmth: { value: number }
+  private readonly shores = new Map<string, { layer?: GaussianSplatLayer, weight: number }>()
+  private splatQuality: RenderQuality = 'ultra'
+  private splatVisibility = 1
 
   constructor(theme: SkyTheme, anisotropy: number) {
     this.sky = new ShaderMaterial({
@@ -485,9 +491,67 @@ export class BackdropRig {
     uniforms.uAir.value.x=mist
   }
 
-  update(elapsed: number, audio: AudioFeatures, immersion: number) {
+  setSplatQuality(quality: RenderQuality) {
+    this.splatQuality = quality
+    for (const shore of this.shores.values()) shore.layer?.setQuality(quality)
+  }
+
+  getSplatInstances() {
+    let count = 0
+    for (const { layer } of this.shores.values()) {
+      if (layer?.mesh.visible) count += layer.mesh.geometry.instanceCount
+    }
+    return count
+  }
+
+  private addShore(id: string, weight: number) {
+    if (weight <= 0 || this.shores.has(id)) return
+    const points = createBackdropSplats(id)
+    // Cache an empty result for unsupported themes, too, so a blueprint never
+    // inherits the previous track's colours or allocates a new list each frame.
+    const layer = points.length ? new GaussianSplatLayer(points, {
+      renderOrder: 1, drift: .025, growthWidth: .36, nearFade: 1.05,
+    }) : undefined
+    if (layer) {
+      layer.mesh.name = 'Distant shore / ' + id
+      // Stage-space platter centre and nominal waterline (record + .047).
+      layer.mesh.position.set(.63, .44, .09)
+      layer.setQuality(this.splatQuality)
+      this.root.add(layer.mesh)
+    }
+    this.shores.set(id, { layer, weight })
+  }
+
+  applySplatTheme(fromId: string, toId: string, progress: number) {
+    const mix = fromId === toId ? 1 : MathUtils.clamp(progress, 0, 1)
+    // Keep two draws only during the sky crossfade. An instant select can
+    // interrupt a transition and must also retire any unrelated shore.
+    for (const [id, shore] of this.shores) {
+      shore.weight = id === toId ? mix : id === fromId ? 1 - mix : 0
+      if (!shore.weight) {
+        shore.layer?.dispose()
+        this.shores.delete(id)
+      }
+    }
+    this.addShore(fromId, 1 - mix)
+    this.addShore(toId, mix)
+  }
+
+  disposeSplats() {
+    for (const shore of this.shores.values()) shore.layer?.dispose()
+    this.shores.clear()
+  }
+
+  update(elapsed: number, audio: AudioFeatures, immersion: number, dt = 1 / 60) {
     this.sky.uniforms.uTime.value = elapsed
     this.sky.uniforms.uExplore.value = immersion
     this.deskWarmth.value = audio.energy
+    // A walk may start from the vinyl desk. Fade only when both walk and
+    // world are inactive; the ocean horizon stays put while the record spins.
+    const target = this.desk.visible ? immersion : 1
+    this.splatVisibility = MathUtils.damp(this.splatVisibility, target, 6, dt)
+    for (const { layer, weight } of this.shores.values()) {
+      layer?.update(elapsed, Math.min(1, 2 * weight), audio, this.splatVisibility * weight)
+    }
   }
 }
