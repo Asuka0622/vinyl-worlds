@@ -15,6 +15,7 @@ declare global {
       setHudVisible(visible: boolean): void
       setCameraPreset(preset: CameraPreset): void
       setStageMode(mode: StageMode): void
+      setFrameLocked(locked: boolean): void
       setExploreMode(enabled: boolean, spotIndex?: number): void
       setQuality(mode: RenderQuality): void
       getRenderInfo(): ReturnType<SceneApp['getRenderInfo']>
@@ -37,6 +38,7 @@ try {
     volume: (value) => app.setVolume(value),
     camera: (preset) => app.setCameraPreset(preset),
     stage: mode => app.setStageMode(mode),
+    lockFrame: locked => app.setFrameLocked(locked),
     quality: (mode) => app.setQuality(mode),
     explore: (enabled) => app.setExploreMode(enabled),
     walk: (id, direction) => app.setTouchDirection(id, direction),
@@ -91,6 +93,7 @@ try {
     setHudVisible: (visible) => hud.setVisible(visible),
     setCameraPreset: (preset) => app.setCameraPreset(preset),
     setStageMode: mode => app.setStageMode(mode),
+    setFrameLocked: locked => app.setFrameLocked(locked),
     setExploreMode: (enabled, spotIndex) => app.setExploreMode(enabled, spotIndex),
     setQuality: (mode) => app.setQuality(mode),
     getRenderInfo: () => app.getRenderInfo(),

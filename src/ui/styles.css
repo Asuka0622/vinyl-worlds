@@ -22,6 +22,7 @@ button:focus-visible, input:focus-visible {
 #app { width: 100%; height: 100dvh; overflow: hidden; position: relative; isolation: isolate; }
 .stage { display: block; position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
 .stage:active { cursor: grabbing; }
+.stage.is-locked { cursor: default; }
 .chrome { position: absolute; inset: 0; pointer-events: none; transition: opacity 420ms ease, visibility 420ms; }
 .chrome.is-hidden { opacity: 0; visibility: hidden; }
 .hud-suppressed :is(.notice, .drop, .capture) { display: none; }
@@ -42,11 +43,22 @@ button:focus-visible, input:focus-visible {
 .wordmark small { margin-left: 9px; font-size: 10px; color: #cbc1ca; letter-spacing: 0.11em; }
 .chrome.is-exploring .wordmark { display: none; }
 .chrome .chrome-actions { position: absolute; top: 18px; right: 22px; display: flex; align-items: center; gap: 10px; pointer-events: auto; }
+.chrome .frame-toggle,
 .chrome .stage-toggle,
 .chrome .side-b-link { border-radius: 22px; padding: 0 14px; background: #101721b8; backdrop-filter: blur(12px); text-decoration: none; display: inline-flex; align-items: center; }
 .chrome.is-exploring .chrome-actions { display: none; }
 .stage-cover { width: clamp(24px, 4vw, 34px); aspect-ratio: 1; border-radius: 5px; object-fit: cover; }
-@media (max-width: 410px) { .chrome .chrome-actions { right: 10px; gap: 6px; } .chrome .stage-toggle, .chrome .side-b-link { padding-inline: 8px; } .wordmark small { display: none; } }
+.chrome .frame-toggle[aria-pressed="true"] { border-color: color-mix(in srgb, var(--accent) 48%, transparent); }
+@media (max-width: 610px) { .wordmark small { display: none; } }
+@media (max-width: 520px) { .wordmark span { display: none; } }
+@media (max-width: 410px) {
+  .chrome .chrome-actions { right: 10px; gap: 6px; }
+  .chrome .chrome-actions .mode-button { padding-inline: 8px; }
+}
+@media (max-width: 350px) {
+  .wordmark { display: none; }
+  .chrome .chrome-actions .mode-button { padding-inline: 5px; font-size: 11px; }
+}
 
 .footer {
   position: absolute;

@@ -25,6 +25,8 @@ export interface GaussianSplat {
 type Quality = 'ultra' | 'balanced'
 
 interface SplatOptions {
+  /** Screen-space corner optics, excluded from mirror / AO like the 3D layer. */
+  lens?: boolean
   renderOrder?: number
   drift?: number
   growthWidth?: number
@@ -51,7 +53,13 @@ const vertexShader = /* glsl */ `
     float motion = elapsed * .47 + shape.w;
     vec3 offset = vec3(sin(motion), cos(motion * 1.39), cos(motion * .71));
     offset *= (optical.w < 0. ? drift : optical.w) * vec3(1., .57, .67) * (1. + audio.y * .22);
-    vec4 center = modelViewMatrix * vec4(splatCenter + offset, 1.);
+    #ifdef LENS_SPLATS
+      // Device coordinates for anchors; isotropic units for the blur radii.
+      vec2 projection = vec2(projectionMatrix[0][0], projectionMatrix[1][1]);
+      vec4 center = vec4((splatCenter.xy + offset.xy) / projection, -1., 1.);
+    #else
+      vec4 center = modelViewMatrix * vec4(splatCenter + offset, 1.);
+    #endif
     float depth = -center.z;
     float proximity = smoothstep(nearFade, 2.8 * nearFade, depth);
     float opacity = optical.x * visibility * emergence * proximity;
@@ -61,7 +69,11 @@ const vertexShader = /* glsl */ `
     // Project both axes at the depth of the 3D splat center, then apply an EWA
     // low-pass screen-space filter so sub-pixel splats never alias into harsh pixels.
     vec2 rawAxes = shape.xy * pulse * mix(.76, 1., emergence);
-    rawAxes *= vec2(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz));
+    #ifdef LENS_SPLATS
+      rawAxes /= max(projection.x, projection.y);
+    #else
+      rawAxes *= vec2(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz));
+    #endif
     float focalY = max(.001, projectionMatrix[1][1] * .5 * resolution.y);
     vec2 pxSigma = rawAxes * (focalY / max(.01, depth));
     // Dilate variance by a ~1.15px reconstruction kernel and conserve energy.
@@ -109,6 +121,14 @@ export class GaussianSplatLayer {
   private active: number
   private lastSortedAt = -1
   private disposed = false
+  private settled = false
+
+  /** Freeze the order only after the camera has landed, never during a glide. */
+  setSettled(locked: boolean) {
+    if (this.settled === locked) return
+    this.settled = locked
+    this.lastSortedAt = -1
+  }
 
   constructor(splats: readonly GaussianSplat[], options: SplatOptions = {}) {
     this.active = splats.length
@@ -127,7 +147,8 @@ export class GaussianSplatLayer {
     const material = new ShaderMaterial({
       name: 'Vinyl World / Elliptical Gaussians',
       transparent: true,
-      depthTest: true,
+      defines: options.lens ? { LENS_SPLATS: 1 } : {},
+      depthTest: !options.lens,
       depthWrite: false,
       toneMapped: true,
       vertexShader,
@@ -145,6 +166,7 @@ export class GaussianSplatLayer {
     })
     this.mesh = new Mesh(geometry, material)
     this.mesh.name = material.name
+    this.mesh.frustumCulled = !options.lens
     this.mesh.layers.set(ATMOSPHERE_LAYER)
     this.mesh.raycast = () => {} // Particles are optical detail, never interaction targets.
     this.mesh.renderOrder = options.renderOrder ?? 7
@@ -174,6 +196,8 @@ export class GaussianSplatLayer {
     this.writeOrder()
     this.mesh.onBeforeRender = (renderer, _scene, camera) => {
       renderer.getDrawingBufferSize(material.uniforms.resolution.value)
+      // Lens marks lie on one plane; a fixed frame needs just one final sort.
+      if (options.lens || (this.settled && this.lastSortedAt >= 0)) return
       // Back-to-front Gaussian compositing. Translation does not change the
       // depth order; reorder on camera/island rotation, not on every draw.
       this.view.multiplyMatrices(camera.matrixWorldInverse, this.mesh.matrixWorld)

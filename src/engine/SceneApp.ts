@@ -1,6 +1,6 @@
 import {
   ACESFilmicToneMapping, Color, DirectionalLight, HalfFloatType, HemisphereLight, MathUtils,
-  PCFShadowMap, PerspectiveCamera, Raycaster, Scene, SRGBColorSpace, Vector2, Vector3,
+  PCFShadowMap, PerspectiveCamera, Raycaster, Scene, Spherical, SRGBColorSpace, Vector2, Vector3,
   Mesh, WebGLRenderer, WebGLRenderTarget,
 } from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
@@ -21,6 +21,7 @@ import { AudioEngine } from './AudioEngine'
 import { AtmosphereFX, moods } from './AtmosphereFX'
 import { WorldInteraction } from './WorldInteraction'
 import { BackdropRig } from './BackdropRig'
+import { createLensSplats, heroView } from './heroFrames'
 import { GaussianSplatLayer } from './GaussianSplatLayer'
 import { createWorldSplats } from '../worlds/gaussianPresets'
 import { ExploreController } from './ExploreController'
@@ -86,6 +87,7 @@ export interface PlayerState {
   camera: CameraPreset
   quality: RenderQuality
   stageMode: StageMode
+  frameLocked: boolean
   exploreMode: boolean
   exploreSpots: readonly ExploreSpot[]
   exploreSpot: number
@@ -126,6 +128,9 @@ export class SceneApp {
   private readonly hemi = new HemisphereLight('#a9bdec', '#695269', 0.57)
   private world: WorldPlugin
   private worldSplats?: GaussianSplatLayer
+  private lens?: GaussianSplatLayer
+  private lensWeight = 1
+  private frameLocked = true
   private current = WORLDS.sakura
   private transition?: Switch
   private next?: { track: TrackId; options: TrackOptions }
@@ -150,7 +155,7 @@ export class SceneApp {
   private calls = 0
   private triangles = 0
   private preset: CameraPreset = 'hero'
-  private cameraMove?: { time: number; position: Vector3; target: Vector3 }
+  private cameraMove?: { time: number; from: Spherical; target: Vector3 }
   private quality: RenderQuality = window.matchMedia('(pointer: coarse)').matches ? 'balanced' : 'ultra'
   private heroFov = 34
   private stageMode: StageMode = 'world'
@@ -173,7 +178,6 @@ export class SceneApp {
     })
     if (!context) throw new Error('This player requires WebGL2.')
     this.canvas.className = 'stage'
-    this.canvas.setAttribute('aria-label', 'Interactive 3D world. Drag to orbit and scroll to zoom.')
     this.renderer = new WebGLRenderer({ canvas: this.canvas, context })
     this.renderer.outputColorSpace = SRGBColorSpace
     this.renderer.toneMapping = ACESFilmicToneMapping
@@ -261,8 +265,8 @@ export class SceneApp {
     this.resizeObserver.observe(this.mount)
     window.addEventListener('resize', this.resize)
     this.applyStage()
+    this.syncControls()
     this.resize()
-    this.placeCamera(this.preset)
     this.bindTonearm()
     this.audio.onEnded = () => this.setPlaying(false)
     this.recorder.onFinish = (error) => {
@@ -281,6 +285,7 @@ export class SceneApp {
       if (event.persisted) return
       cancelAnimationFrame(this.animationFrame)
       this.worldSplats?.dispose()
+      this.lens?.dispose()
       this.backdrop.disposeSplats()
       for (const pass of this.composer.passes) pass.dispose()
       this.composer.dispose()
@@ -301,8 +306,11 @@ export class SceneApp {
     this.heroFov = MathUtils.radToDeg(2 * Math.atan(Math.tan(MathUtils.degToRad(this.stageMode === 'world' ? 14.5 : 17)) * portrait ** 0.45))
     if (!this.explore.ownsCamera) {
       this.camera.fov = this.heroFov
-      const distance = (portrait / portraitScale(previousAspect)) ** 0.55
-      this.camera.position.sub(this.controls.target).multiplyScalar(distance).add(this.controls.target)
+      if (this.frameLocked && !this.cameraMove) this.placeCamera('hero')
+      else {
+        const distance = (portrait / portraitScale(previousAspect)) ** 0.55
+        this.camera.position.sub(this.controls.target).multiplyScalar(distance).add(this.controls.target)
+      }
     }
     this.camera.updateProjectionMatrix()
   }
@@ -315,6 +323,7 @@ export class SceneApp {
     if (!Object.hasOwn(qualityProfiles, mode) || mode === this.quality) return
     this.quality = mode
     this.worldSplats?.setQuality(mode)
+    this.lens?.setQuality(mode)
     this.backdrop.setSplatQuality(mode)
     this.ao.enabled = mode === 'ultra'
     const shadow = this.key.shadow
@@ -345,16 +354,45 @@ export class SceneApp {
         this.selectTrack(selection.track, { ...selection.options, instant: true })
       }
       this.cameraMove = undefined
-      this.controls.enabled = false
+      this.frameLocked = false
       this.explore.enter(spotIndex)
     } else {
       if (!this.explore.active) return
       this.preset = 'hero'
+      this.frameLocked = this.stageMode === 'world'
       this.explore.exit()
     }
-    this.canvas.setAttribute('aria-label', enabled ? '微缩世界。WASD 漫步，拖拽环顾，滚轮调高。' : 'Interactive 3D world. Drag to orbit and scroll to zoom.')
+    this.syncControls()
     this.shadowsDirty = true
     this.onState(this.state)
+  }
+
+  private syncControls() {
+    const orbit = !this.frameLocked && !this.explore.ownsCamera
+    if (this.controls.enabled && !orbit) {
+      // Drain any inertial deltas once, without moving the current camera.
+      const position = this.camera.position.clone()
+      this.controls.enableDamping = false
+      this.controls.update()
+      this.controls.enableDamping = true
+      this.camera.position.copy(position)
+      this.camera.lookAt(this.controls.target)
+    }
+    this.controls.enabled = orbit
+    this.canvas.classList.toggle('is-locked', this.frameLocked)
+    this.canvas.setAttribute('aria-label', this.explore.active ? '微缩世界。WASD 漫步，拖拽环顾，滚轮调高。'
+      : this.frameLocked ? '世界舞台。定帧视角，点击右上角定帧按钮可解锁。' : '拖拽环绕，滚轮缩放。')
+  }
+
+  setFrameLocked(locked: boolean) {
+    if (this.stageMode !== 'world' || this.explore.active || this.frameLocked === locked) return
+    if (locked) this.setCameraPreset('hero')
+    else {
+      this.frameLocked = false
+      this.cameraMove = undefined
+      this.syncControls()
+      this.onState(this.state)
+    }
   }
 
   goToExploreSpot(index: number) {
@@ -387,10 +425,12 @@ export class SceneApp {
   setStageMode(mode: StageMode) {
     if ((mode !== 'world' && mode !== 'vinyl') || mode === this.stageMode) return
     this.stageMode = mode
+    this.frameLocked = false
+    this.preset = 'hero'
     this.interaction.reset()
     this.applyStage()
     this.resize()
-    if (!this.explore.ownsCamera) this.setCameraPreset(this.preset)
+    if (!this.explore.active) this.setCameraPreset('hero')
     else this.onState(this.state)
   }
 
@@ -400,6 +440,8 @@ export class SceneApp {
       shadowMapSize: this.key.shadow.mapSize.x, width: this.canvas.width, height: this.canvas.height,
       fps: this.fps, exploreMode: this.explore.active, quality: this.quality, stageMode: this.stageMode,
       cameraPosition: this.camera.position.toArray(), cameraRotation: this.camera.quaternion.toArray(),
+      frameLocked: this.frameLocked,
+      lensSplatInstances: this.lens?.mesh.visible ? this.lens.mesh.geometry.instanceCount : 0,
       splatInstances: this.worldSplats?.mesh.visible ? this.worldSplats.mesh.geometry.instanceCount : 0,
       backdropSplatInstances: this.backdrop.getSplatInstances(),
       gpuResources: { ...this.renderer.info.memory },
@@ -410,11 +452,7 @@ export class SceneApp {
     const [position, focus] = views[preset]
     const distance = portraitScale(this.camera.aspect) ** 0.55
     if (this.stageMode === 'world' && preset === 'hero') {
-      const dragon = this.current.musicProfile?.style === 'dragon'
-      const clearance = MathUtils.clamp(170 / this.mount.clientHeight, .12, .32)
-      const target = new Vector3(.63, (dragon ? 1.25 : 1.04) - clearance*1.23, .09)
-      const offset = dragon ? new Vector3(-1.68, 2.14, 4.36) : new Vector3(.58, 1.92, 3.96)
-      return [target.clone().addScaledVector(offset, distance*(1.01+clearance)), target]
+      return heroView(this.track, distance, this.mount.clientHeight)
     }
     return [focus.clone().add(position.clone().sub(focus).multiplyScalar(distance)), focus]
   }
@@ -425,19 +463,25 @@ export class SceneApp {
     const [position, target] = this.cameraTarget(preset)
     this.camera.position.copy(position)
     this.controls.target.copy(target)
-    this.controls.update()
+    this.camera.lookAt(target)
   }
 
   setCameraPreset(preset: CameraPreset) {
     if (!Object.hasOwn(views, preset)) return
+    if (this.explore.active) this.setExploreMode(false)
+    this.preset = preset
+    this.frameLocked = this.stageMode === 'world' && preset === 'hero'
+    this.syncControls()
     if (this.explore.ownsCamera) {
-      this.setExploreMode(false)
-      this.preset = preset
+      // ExploreController's exit glide samples the current preset dynamically.
       this.onState(this.state)
       return
     }
-    this.preset = preset
-    this.cameraMove = { time: this.elapsed, position: this.camera.position.clone(), target: this.controls.target.clone() }
+    this.cameraMove = {
+      time: this.elapsed,
+      from: new Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target)),
+      target: this.controls.target.clone(),
+    }
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.placeCamera(preset)
       this.cameraMove = undefined
@@ -531,6 +575,14 @@ export class SceneApp {
 
   private replaceWorldSplats(theme: string) {
     this.worldSplats?.dispose()
+    this.lens?.dispose()
+    const corners = createLensSplats(theme)
+    this.lens = corners.length ? new GaussianSplatLayer(corners, { lens: true, renderOrder: 99 }) : undefined
+    if (this.lens) {
+      this.lens.mesh.name = 'Lens / ' + theme
+      this.lens.setQuality(this.quality)
+      this.scene.add(this.lens.mesh)
+    }
     const island = this.turntable.island
     const points = createWorldSplats(theme, island)
     this.worldSplats = points.length ? new GaussianSplatLayer(points, {
@@ -541,7 +593,7 @@ export class SceneApp {
     island.add(this.worldSplats.mesh)
   }
 
-  private swap(world: WorldDefinition) {
+  private swap(world: WorldDefinition, glide = false) {
     if (world !== this.current) {
       this.interaction.reset()
       this.world.dispose()
@@ -555,9 +607,12 @@ export class SceneApp {
       this.audio.switchTrack(world.track, world.musicProfile)
     }
     this.current = world
-    if (this.stageMode === 'world' && !this.explore.ownsCamera && this.preset === 'hero') {
-      this.cameraMove = undefined
-      this.placeCamera(this.preset)
+    if (this.frameLocked && !this.explore.ownsCamera) {
+      if (glide) this.setCameraPreset('hero')
+      else {
+        this.cameraMove = undefined
+        this.placeCamera(this.preset)
+      }
     }
     this.timelineGrowth = false
     this.seekPreview = undefined
@@ -589,7 +644,7 @@ export class SceneApp {
       this.album.pose(-out, 1 - out)
     } else {
       if (!transition.swapped) {
-        this.swap(transition.to)
+        this.swap(transition.to, true)
         transition.swapped = true
       }
       this.growth = clamp01((time - 2.59) / emergenceSeconds) * transition.growthTo
@@ -735,7 +790,7 @@ export class SceneApp {
       playing: this.requestedPlay, position: this.seekPreview?.position ?? this.audio.position, duration: this.audio.duration,
       localName: this.audio.name, reactive: this.reactive, recording: this.recorder.active,
       remaining: this.recorder.remaining, camera: this.preset, quality: this.quality, stageMode: this.stageMode,
-      exploreMode: this.explore.active, exploreSpots: this.explore.spots, exploreSpot: this.explore.spotIndex,
+      frameLocked: this.frameLocked, exploreMode: this.explore.active, exploreSpots: this.explore.spots, exploreSpot: this.explore.spotIndex,
     }
   }
 
@@ -764,8 +819,18 @@ export class SceneApp {
     if (!motion) return
     const progress = smooth(0, 0.81, this.elapsed - motion.time)
     const [position, target] = this.cameraTarget(this.preset)
-    this.camera.position.lerpVectors(motion.position, position, progress)
+    // Return by the shorter arc even when the user orbited behind the island.
+    // A straight chord would fly through the buildings on the way to lock.
+    const to = new Spherical().setFromVector3(position.sub(target))
+    const from = motion.from
+    const turn = MathUtils.euclideanModulo(to.theta - from.theta + Math.PI, TAU) - Math.PI
     this.controls.target.lerpVectors(motion.target, target, progress)
+    this.camera.position.setFromSphericalCoords(
+      MathUtils.lerp(from.radius, to.radius, progress),
+      MathUtils.lerp(from.phi, to.phi, progress),
+      from.theta + turn * progress,
+    ).add(this.controls.target)
+    this.camera.lookAt(this.controls.target)
     if (progress >= 1) this.cameraMove = undefined
   }
 
@@ -804,7 +869,11 @@ export class SceneApp {
     this.turntable.updateSpin(this.rotation)
     this.interaction.restore()
     this.world.update(dt, this.worldTime, this.visibleGrowth, audio)
+    const settled = this.frameLocked && !this.cameraMove && !this.explore.ownsCamera
+    this.worldSplats?.setSettled(settled)
     this.worldSplats?.update(this.elapsed, this.visibleGrowth, audio)
+    this.lensWeight = MathUtils.damp(this.lensWeight, settled ? 1 : 0, 9, dt)
+    this.lens?.update(this.elapsed, this.visibleGrowth, audio, this.lensWeight)
     this.interaction.update(dt)
     const sky=this.current.sky, mood=moods[this.mood]
     const blend=1-Math.exp(-dt*3.4)
@@ -827,20 +896,19 @@ export class SceneApp {
     this.backdrop.mood(this.skyTint,this.moodWeight,this.density)
     this.atmosphere.root.rotation.y=-this.turntable.record.rotation.y
     this.atmosphere.update(this.elapsed,this.visibleGrowth,audio,this.current.musicProfile?.style==='dragon',this.key.color,this.density,this.stageMode==='world')
-    this.backdrop.update(this.elapsed, audio, this.explore.immersion, dt)
+    // The incoming shore can be drawn before the camera changes heading.
+    // Freeze its final depth order only after the crossfade is complete.
+    this.backdrop.update(this.elapsed, audio, this.explore.immersion, dt, settled && !this.transition)
     if (this.stageMode === 'world') this.ocean.update(this.elapsed, this.visibleGrowth, this.skyTint, this.moodWeight)
     if (this.explore.ownsCamera) {
       this.explore.update(dt, this.returnCamera, this.heroFov)
       if (!this.explore.ownsCamera) {
-        this.controls.enableDamping = false
-        this.controls.update()
         this.placeCamera(this.preset)
-        this.controls.enableDamping = true
-        this.controls.enabled = true
+        this.syncControls()
       }
     } else {
       this.animateCamera()
-      this.controls.update(dt)
+      if (this.controls.enabled) this.controls.update(dt)
     }
     this.renderer.info.reset()
     // Reuse the same GPU budget at walking scale. Snap once per dive, not every

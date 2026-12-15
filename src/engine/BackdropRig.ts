@@ -542,7 +542,7 @@ export class BackdropRig {
     this.shores.clear()
   }
 
-  update(elapsed: number, audio: AudioFeatures, immersion: number, dt = 1 / 60) {
+  update(elapsed: number, audio: AudioFeatures, immersion: number, dt = 1 / 60, settled = false) {
     this.sky.uniforms.uTime.value = elapsed
     this.sky.uniforms.uExplore.value = immersion
     this.deskWarmth.value = audio.energy
@@ -551,6 +551,7 @@ export class BackdropRig {
     const target = this.desk.visible ? immersion : 1
     this.splatVisibility = MathUtils.damp(this.splatVisibility, target, 6, dt)
     for (const { layer, weight } of this.shores.values()) {
+      layer?.setSettled(settled)
       layer?.update(elapsed, Math.min(1, 2 * weight), audio, this.splatVisibility * weight)
     }
   }

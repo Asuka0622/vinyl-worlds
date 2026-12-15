@@ -8,6 +8,7 @@ import type { WalkDirection } from '../engine/ExploreController'
 
 interface Actions {
   stage(mode: PlayerState['stageMode']): void
+  lockFrame(locked: boolean): void
   select(id: TrackId): void
   play(): void
   previewSeek(seconds: number): void
@@ -80,6 +81,7 @@ export class PlayerHUD {
   private readonly explorePlay = tool('play', '播放')
   private readonly quality: HTMLButtonElement
   private readonly stage: HTMLButtonElement
+  private readonly frame: HTMLButtonElement
   private readonly thumbnail = new Image()
   private readonly enter: HTMLButtonElement
   private readonly exit: HTMLButtonElement
@@ -121,7 +123,8 @@ export class PlayerHUD {
     sideB.textContent = '🌸 千本樱 · Side B'
     const topActions = document.createElement('div')
     topActions.className = 'chrome-actions'
-    topActions.append(sideB, this.stage)
+    this.frame = textButton('mode-button frame-toggle', '🔒 定帧', () => actions.lockFrame(!this.state?.frameLocked))
+    topActions.append(sideB, this.frame, this.stage)
     this.chrome.append(wordmark, topActions)
 
     this.dock.className = 'player-dock'
@@ -526,8 +529,14 @@ export class PlayerHUD {
   }
 
   update(state: PlayerState) {
+    if (this.state?.frameLocked !== state.frameLocked) {
+      this.frame.textContent = state.frameLocked ? '🔒 定帧' : '🔓 自由'
+      this.frame.title = state.frameLocked ? '解锁拖拽环绕与滚轮缩放' : '恢复定帧精雕视角'
+      this.frame.setAttribute('aria-pressed', String(state.frameLocked))
+    }
     if (this.state?.stageMode !== state.stageMode) {
       const world = state.stageMode === 'world'
+      this.frame.hidden = !world
       this.thumbnail.hidden = !world
       this.stage.textContent = world ? '🌌 世界舞台' : '💿 黑胶唱机'
       this.stage.title = world ? '切换到黑胶唱机' : '切换到世界舞台'
