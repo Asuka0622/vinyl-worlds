@@ -128,8 +128,8 @@ function hills(uniforms) {
         vec3 ray = vWorld - cameraPosition;
         float distanceToEye = length(ray);
         float scatter = pow(max(0.,dot(normalize(ray),uSun)), 8.);
-        float footing = exp(-max(0.,vWorld.y) / (.066*distanceToEye + 1.9));
-        float mist = .10 + .29*smoothstep(12.,135.,distanceToEye) + .32*footing;
+        float footing = exp(-max(0.,vWorld.y) / (.075*distanceToEye + 2.2));
+        float mist = clamp(.16 + .34*smoothstep(18.,115.,distanceToEye) + .38*footing, 0., .92);
         vec3 light = uHaze + vec3(.30,.12,.047)*scatter;
         gl_FragColor = vec4(mix(vInk, light, mist), 1.);
         #include <tonemapping_fragment>

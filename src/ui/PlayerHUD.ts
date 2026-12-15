@@ -115,7 +115,14 @@ export class PlayerHUD {
     wordmark.className = 'wordmark'
     wordmark.innerHTML = icon('disc') + '<span>Vinyl Worlds <small lang="zh">音境黑胶</small></span>'
     this.stage = textButton('mode-button stage-toggle', '🌌 世界舞台', () => actions.stage(this.state?.stageMode === 'world' ? 'vinyl' : 'world'))
-    this.chrome.append(wordmark, this.stage)
+    const sideB = document.createElement('a')
+    sideB.className = 'mode-button side-b-link'
+    sideB.href = './sakura.html'
+    sideB.textContent = '🌸 千本樱 · Side B'
+    const topActions = document.createElement('div')
+    topActions.className = 'chrome-actions'
+    topActions.append(sideB, this.stage)
+    this.chrome.append(wordmark, topActions)
 
     this.dock.className = 'player-dock'
     this.dock.setAttribute('aria-label', 'Record player controls')

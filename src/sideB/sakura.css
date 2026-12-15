@@ -55,6 +55,12 @@ aside {
 }
 header {
   left: max(4vw, env(safe-area-inset-left));
+  padding: 10px 16px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(32, 18, 42, 0.56), rgba(32, 18, 42, 0.24));
+  border: 1px solid #ffe2c633;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 small {
   font:
@@ -80,8 +86,16 @@ aside {
 }
 #progress {
   font-variant-numeric: tabular-nums;
+  font-size: 13px;
   letter-spacing: 0.14em;
+  padding: 9px 14px;
+  border-radius: 32px;
+  background: rgba(38, 22, 46, 0.66);
+  border: 1px solid #ffe2c655;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
+#back,
 button,
 #walk {
   color: inherit;
@@ -91,12 +105,21 @@ button,
   font: inherit;
   letter-spacing: 0.11em;
   background: #301d32bd;
+  text-decoration: none;
   -webkit-tap-highlight-color: transparent;
 }
+#back:focus-visible,
+#back:hover,
 button:focus-visible,
 button:hover {
   outline: 1px solid #ffe1cd;
   outline-offset: 4px;
+}
+#back {
+  font-size: 13px;
+  padding: 10px 15px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 #act {
   left: 50%;
@@ -111,10 +134,18 @@ button:hover {
 }
 footer {
   bottom: max(5%, env(safe-area-inset-bottom));
-  width: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: auto;
+  max-width: min(92vw, 520px);
   font-size: 14px;
   text-align: center;
-  padding: 10px 4px;
+  padding: 9px 20px;
+  border-radius: 999px;
+  background: rgba(30, 17, 40, 0.58);
+  border: 1px solid #ffe2c638;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   letter-spacing: 0.1em;
 }
 #walk {

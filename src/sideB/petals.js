@@ -70,13 +70,14 @@ export function addPetals(scene) {
       } else {
         const y = 10 - (phase % 13),
           wet = y < 0
-        o.position.set(
-          x + Math.cos(phase * 0.93) + wind * Math.sin(p) * 0.7,
-          wet ? 0.029 + 0.016 * Math.sin(t * 2 + p) : y,
-          z + 0.79 * Math.sin(phase * 0.77)
-        )
+        const px = x + Math.cos(phase * 0.93) + wind * Math.sin(p) * 0.7
+        const py = wet ? 0.029 + 0.016 * Math.sin(t * 2 + p) : y
+        const pz = z + 0.79 * Math.sin(phase * 0.77)
+        // Keep ambient petals outside the roofed tea pavilion interior.
+        const insideTeahouse = px > -10.85 && px < -5.75 && pz > -9.55 && pz < -4.45 && py < 7.25
+        o.position.set(px, py, pz)
         o.rotation.set(wet ? -Math.PI / 2 : phase * 1.81, wet ? 0 : phase * 2.06, phase * 0.69)
-        o.scale.setScalar(size * Math.min(1, 3 + y, 10 - y))
+        o.scale.setScalar(insideTeahouse ? 0 : size * Math.min(1, 3 + y, 10 - y))
       }
       o.updateMatrix()
       petals.setMatrixAt(i, o.matrix)

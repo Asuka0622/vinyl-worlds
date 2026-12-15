@@ -204,15 +204,15 @@ function addTeahouse(scene, m, lights) {
 
 function addShrine(scene, m, lights) {
   const a = atelier()
-  // East-facing approach; the upper beam and lacquer beneath it share a bow.
+  // East-facing approach; pillars straddle the ramp cleanly outside the ±1.22m rails.
   for (const s of [-1, 1]) {
-    const z = -7 + s * 1.25
-    a.pole(m.stone, [7, 4.9, z], [7, 5.75, z], 0.28, 0.215)
-    a.pole(m.red, [7, 5.62, z], [7, 8.98, z - 0.095 * s], 0.177, 0.136, 18)
+    const z = -7 + s * 1.56
+    a.pole(m.stone, [7, 4.9, z], [7, 5.75, z], 0.27, 0.21)
+    a.pole(m.red, [7, 5.62, z], [7, 8.98, z - 0.11 * s], 0.177, 0.136, 18)
     for (const y of [5.7, 5.79, 8.34])
-      a.pole(m.brass, [7, y, z - 0.04 * s], [7, y + 0.045, z - 0.04 * s], 0.181)
+      a.pole(m.brass, [7, y, z - 0.045 * s], [7, y + 0.045, z - 0.045 * s], 0.181)
   }
-  a.board(m.red, [7, 8.18, -7], [0.17, 0.21, 3.57])
+  a.board(m.red, [7, 8.18, -7], [0.17, 0.21, 4.24])
   a.board(m.ink, [7, 8.53, -7], [0.23, 0.71, 0.45])
   for (const [mat, r, y] of [
     [m.red, 0.15, 8.84],
@@ -220,7 +220,7 @@ function addShrine(scene, m, lights) {
   ]) {
     a.arc(
       mat,
-      Array.from({ length: 17 }, (_, i) => [7, y + 0.235 * ((i - 8) / 8) ** 4, -9.16 + i * 0.27]),
+      Array.from({ length: 17 }, (_, i) => [7, y + 0.25 * ((i - 8) / 8) ** 4, -9.52 + i * 0.315]),
       r,
       24,
       12
@@ -232,15 +232,15 @@ function addShrine(scene, m, lights) {
         phase = t * 44 + strand * 2.094
       return [
         6.87 + 0.02 * Math.cos(phase),
-        7.98 - 0.305 * Math.sin(t * Math.PI) + 0.02 * Math.sin(phase),
-        -8.2 + t * 2.4,
+        7.98 - 0.34 * Math.sin(t * Math.PI) + 0.02 * Math.sin(phase),
+        -8.5 + t * 3.0,
       ]
     })
     a.arc(m.cord, pts, 0.023, 54, 5)
   }
   for (let i = 0; i < 5; i++) {
-    const z = -7.84 + i * 0.42,
-      y = 7.96 - 0.302 * Math.sin(((z + 8.2) * Math.PI) / 2.4)
+    const z = -8.04 + i * 0.52,
+      y = 7.96 - 0.335 * Math.sin(((z + 8.5) * Math.PI) / 3.0)
     for (let j = 0; j < 4; j++)
       a.board(
         m.white,
@@ -314,7 +314,7 @@ function addShrine(scene, m, lights) {
     ]
   )
   const rig = bell.bake(scene, 'Prayer rope')
-  rig.position.set(10, 7.53, -7.72)
+  rig.position.set(10, 7.6, -7.94)
   return (t, ring) => {
     rig.rotation.z = 0.185 * ring * Math.sin(10 * t)
   }

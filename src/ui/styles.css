@@ -41,10 +41,12 @@ button:focus-visible, input:focus-visible {
 .wordmark svg { width: 22px; height: 22px; color: var(--accent); }
 .wordmark small { margin-left: 9px; font-size: 10px; color: #cbc1ca; letter-spacing: 0.11em; }
 .chrome.is-exploring .wordmark { display: none; }
-.chrome .stage-toggle { position: absolute; top: 18px; right: 22px; pointer-events: auto; border-radius: 22px; padding: 0 14px; background: #101721b8; backdrop-filter: blur(12px); }
-.chrome.is-exploring .stage-toggle { display: none; }
+.chrome .chrome-actions { position: absolute; top: 18px; right: 22px; display: flex; align-items: center; gap: 10px; pointer-events: auto; }
+.chrome .stage-toggle,
+.chrome .side-b-link { border-radius: 22px; padding: 0 14px; background: #101721b8; backdrop-filter: blur(12px); text-decoration: none; display: inline-flex; align-items: center; }
+.chrome.is-exploring .chrome-actions { display: none; }
 .stage-cover { width: clamp(24px, 4vw, 34px); aspect-ratio: 1; border-radius: 5px; object-fit: cover; }
-@media (max-width: 410px) { .chrome .stage-toggle { right: 10px; padding-inline: 8px; } .wordmark small { display: none; } }
+@media (max-width: 410px) { .chrome .chrome-actions { right: 10px; gap: 6px; } .chrome .stage-toggle, .chrome .side-b-link { padding-inline: 8px; } .wordmark small { display: none; } }
 
 .footer {
   position: absolute;
