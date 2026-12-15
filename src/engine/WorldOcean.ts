@@ -22,51 +22,122 @@ const oceanShader = {
     uniform float clock,biome;
     ${waterSlopesGLSL}
     float hash(vec2 cell){return fract(sin(dot(cell,vec2(41.3,73.1)))*4173.51);}
+    float valueNoise(vec2 p){
+      vec2 i=floor(p), f=fract(p);
+      f=f*f*(3.-2.*f);
+      return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);
+    }
+    float causticNet(vec2 p, float t){
+      vec2 a=p*3.6+vec2(t*.18,-t*.13);
+      vec2 b=p*4.9+vec2(-t*.15,t*.21);
+      float c1=abs(sin(a.x+sin(a.y*1.3+t*.4))+cos(a.y+cos(a.x*1.2-t*.35)));
+      float c2=abs(sin(b.y-sin(b.x*1.1-t*.3))+cos(b.x+sin(b.y*1.4+t*.25)));
+      return pow(clamp(1.-min(c1,c2)*.55,0.,1.),4.5);
+    }
     void main(){
       vec2 site=(vUv-.5)*vec2(190.,-190.);
       vec3 eye=normalize(cameraPosition-vWorld);
       float radius=length(site), dist=length(cameraPosition-vWorld);
-      vec2 slope=waterSlopes(site,clock)+.32*waterSlopes(site*3.7,clock*1.44);
+      float angle=atan(site.y,site.x);
+      // Organic island contour matching IslandTerrain shore().
+      float shoreR=1.18*(1.+.042*sin(angle*3.+.8)+.028*sin(angle*5.-.22)+.019*cos(angle*8.+.6));
+      float shoreDist=max(0.,radius-shoreR);
+
+      // Multi-scale organic water normals, calmed near horizon to prevent specular shimmer.
+      float farCalm=1./(1.+dist*.045);
+      vec2 slope=(waterSlopes(site*.62,clock*.86)+.52*waterSlopes(site*1.85,clock*1.12))*farCalm;
+
+      // Interactive click ripples.
       float rings=0.;
       for(int index=0;index<4;index++){
         vec2 delta=site-impulses[index].xy;
-        float age=clock-impulses[index].z, wave=length(delta)-age*.67;
-        float crest=sin(78.*wave)*exp(-90.*wave*wave-1.65*age);
-        slope+=delta/max(length(delta),.001)*crest*.31;
+        float dLen=length(delta);
+        float age=clock-impulses[index].z, wave=dLen-age*.67;
+        float crest=sin(62.*wave)*exp(-75.*wave*wave-1.55*age);
+        slope+=delta/max(dLen,.001)*crest*.24;
         rings+=max(0.,crest);
       }
+      // Jiangnan gentle raindrop rings.
       if(biome==1.){
-        vec2 tile=site*3.2;
-        float seed=hash(floor(tile)), age=fract(clock*.73+seed);
-        float wave=length(fract(tile)-.25-.5*vec2(seed,fract(seed*12.)))-age*.27;
-        rings+=exp(-wave*wave*1200.)*(1.-age)*.45;
+        for(int layer=0;layer<2;layer++){
+          vec2 tile=site*(layer==0?2.6:4.1)+float(layer)*17.3;
+          float seed=hash(floor(tile)), age=fract(clock*(layer==0?.62:.84)+seed);
+          vec2 off=fract(tile)-.22-.56*vec2(seed,fract(seed*13.7));
+          float r=length(off), wave=r-age*.30;
+          float ring=exp(-wave*wave*950.)*(1.-age)*(1.-age)*smoothstep(.02,.12,age);
+          slope+=off/max(r,.001)*ring*.16;
+          rings+=ring*.42;
+        }
       }
-      vec3 normalDir=normalize(vec3(slope.x,1.,slope.y));
-      float fresnel=pow(1.-clamp(dot(normalDir,eye),0.,1.),3.);
-      vec2 coord=vReflection.xy/max(.001,vReflection.w)+slope*.063;
-      vec3 reflection=texture2D(tDiffuse,clamp(coord,.002,.998)).rgb;
-      float lane=dot(normalize(eye.xz+vec2(.0001)),normalize(vec2(-.34,1.)));
-      float sparkle=pow(max(0.,dot(normalDir,normalize(eye+normalize(vec3(.34,.31,-1.))))),170.);
-      float glitter=pow(max(0.,lane),36.)*pow(max(0.,slope.y*6.+.22),4.);
-      vec3 water=mix(lake,mix(horizon,reflection,.81),.31+.52*fresnel);
-      water+=vec3(.046,.073,.09)*(.48+.52*sin(site.y*2.+slope.x*5.+sin(site.x*2.+clock*.18)));
-      water+=sun*(sparkle*2.2+.24*glitter+.23*rings);
-      vec2 warped=site+.052*slope;
-      float filaments=abs(sin(warped.x*8.+sin(warped.y*6.+clock*.32))+cos(warped.y*9.+sin(warped.x*5.-clock*.27)));
+
+      vec3 normalDir=normalize(vec3(-slope.x,1.,-slope.y));
+      float ndotv=clamp(dot(normalDir,eye),0.,1.);
+      // Physical Schlick Fresnel (F0 = 0.02 for clear water).
+      float fresnel=0.02+0.98*pow(1.-ndotv,5.);
+      // Subtle planar reflection with crisp, non-smeary ripple refraction.
+      vec2 reflOffset=slope*(.024+0.014*smoothstep(0.,4.,shoreDist))/(1.+dist*.04);
+      vec2 coord=vReflection.xy/max(.001,vReflection.w)+reflOffset;
+      vec3 reflection=texture2D(tDiffuse,clamp(coord,.003,.997)).rgb;
+
+      // Beer-Lambert depth absorption: luminous translucent shallows -> deep mirror lake.
+      float depthFactor=1.-exp(-shoreDist*1.35);
+      vec3 shallowColor=lake*vec3(1.25,1.52,1.42)+vec3(.02,.07,.08);
+      vec3 deepColor=lake*vec3(.34,.48,.62);
+      vec3 body=mix(shallowColor,deepColor,depthFactor);
+      // Subtle seabed caustics visible only in the clear shallows near shore.
+      float shallowCaustic=causticNet(site+slope*.25,clock)*(1.-depthFactor)*smoothstep(0.,.18,shoreDist);
+      body+=shallowColor*shallowCaustic*.48;
+
+      // Soft contact darkening right at the rock waterline + delicate lapping foam edge.
+      float contactAO=.74+.26*smoothstep(0.,.34,shoreDist);
+      float foamNoise=valueNoise(site*7.5+vec2(clock*.18,-clock*.14))*0.65+valueNoise(site*17.0-clock*.24)*0.35;
+      float lapWave=.035+.025*sin(clock*1.5-shoreDist*28.+angle*5.);
+      float shoreFoam=smoothstep(lapWave+.09,lapWave,shoreDist)*smoothstep(.38,.78,foamNoise)*smoothstep(0.,.02,shoreDist);
+
+      // Combine refracted water body and Fresnel sky/scene reflection.
+      vec3 envRefl=mix(reflection,horizon*.72+lake*.28,.16+.18*smoothstep(2.,18.,dist));
+      vec3 water=mix(body*contactAO,envRefl,clamp(.14+.82*fresnel,0.,0.95));
+      // Add subtle sunlit/moonlit dual-lobe specular + micro-glitter path.
+      vec3 sunDir=normalize(vec3(.34,.32,-1.));
+      vec3 halfVec=normalize(eye+sunDir);
+      float ndoth=max(0.,dot(normalDir,halfVec));
+      float specBroad=pow(ndoth,34.)*.22;
+      float specCrisp=pow(ndoth,240.)*1.65;
+      float lane=pow(max(0.,dot(normalize(eye.xz+vec2(.0001)),normalize(vec2(-.34,1.)))),28.);
+      float microGlint=lane*pow(max(0.,dot(normalize(vec3(-slope.x*2.4,1.,-slope.y*2.4)),halfVec)),75.)*.55;
+      water+=sun*(specBroad+specCrisp+microGlint+.22*rings);
+      water=mix(water,mix(horizon,vec3(.92,.95,.98),.55),shoreFoam*.34);
+
+      // Biome 2: Dragon Palace abyssal luminous currents & seabed caustics.
+      vec2 warped=site+.06*slope;
+      float filaments=abs(sin(warped.x*7.2+sin(warped.y*5.4+clock*.28))+cos(warped.y*8.1+sin(warped.x*4.7-clock*.24)));
       if(biome==2.) {
-        water=lake*.75+reflection*.052+vec3(.014,.32,.49)*(.039+.17*exp(-filaments*11.)+rings)*exp(-radius*.47);
-        water+=horizon*.65*smoothstep(1.5,7.,radius)*(.87+.13*sin(site.x*2.+clock*.23));
+        float cNet=causticNet(site*.85,clock*.75);
+        vec3 abyssBody=lake*.55+vec3(.01,.18,.31)*(.12+.55*cNet+.22*exp(-filaments*10.)+rings)*exp(-shoreDist*.26);
+        vec3 abyssRefl=mix(reflection*.42,horizon*.55,.45);
+        water=mix(abyssBody*contactAO,abyssRefl,.12+.48*fresnel);
+        water+=sun*(specCrisp*.55+.16*rings);
+        water+=horizon*.48*smoothstep(2.2,9.5,radius)*(.88+.12*sin(site.x*1.6+clock*.19));
       }
-      if(biome==3.) water=vec3(.021,.012,.024)+reflection*.09+vec3(1.8,.16,.012)*(exp(-filaments*28.)+.14*exp(-filaments*5.)+rings)*(.58+.34*sin(site.y*4.+clock));
-      water*=.55+.45*smoothstep(1.,1.65,radius);
-      gl_FragColor=vec4(mix(water,horizon,smoothstep(3.,32.,dist)),1.);
+      // Biome 3: Volcanic glowing magma fissures beneath dark cooled basalt crust.
+      if(biome==3.) {
+        float crust=smoothstep(.15,.72,valueNoise(warped*3.5+clock*.05));
+        float crack=exp(-filaments*24.)+.18*exp(-filaments*5.5);
+        water=vec3(.018,.011,.02)+reflection*.08*crust+vec3(1.9,.22,.02)*(crack+rings*.6)*(.62+.38*sin(site.y*3.2+clock*.9));
+      }
+
+      // Smooth exponential atmospheric mist into the distant horizon + anti-banding dither.
+      float fog=1.-exp(-max(0.,dist-3.8)*.048);
+      vec3 finalColor=mix(water,horizon,clamp(fog,0.,1.));
+      finalColor+=(hash(gl_FragCoord.xy)-.5)*.0022;
+      gl_FragColor=vec4(max(vec3(0.),finalColor),1.);
     }`,
 }
 
 export class WorldOcean {
   readonly worldExtension = new Group()
   private readonly surface = new PlanarMirror(new CircleGeometry(95,128), {
-    textureWidth:768, textureHeight:448, clipBias:.001, shader:oceanShader,
+    textureWidth:1024, textureHeight:640, clipBias:.001, shader:oceanShader,
   }, 2)
   private readonly scenery = new Group()
   private readonly horizon = new Color()

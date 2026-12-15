@@ -23,14 +23,36 @@ export const growthGLSL = /* glsl */ `
 `
 
 export const waterSlopesGLSL = /* glsl */ `
+  vec2 waveDeriv(vec2 p, vec2 dir, float freq, float speed, float t, float amp) {
+    float ph = dot(p, dir) * freq - t * speed;
+    float s = sin(ph);
+    float c = cos(ph);
+    // Sharper crests, broader troughs (trochoidal approximation).
+    float d = c * (1.0 + 0.35 * s);
+    return dir * (d * amp);
+  }
   vec2 waterSlopes(vec2 p, float t) {
-    vec2 bend = vec2(sin(dot(p, vec2(3.1,4.2)) - t*0.47), cos(dot(p, vec2(-4.5,2.9)) + t*0.36));
-    vec2 q = p + 0.086*bend;
-    float a = sin(dot(q,vec2(12.2,19.5)) - t*1.8 + bend.x*0.8);
-    float b = cos(dot(q,vec2(-16.2,11.7)) + t*1.4 + bend.y*1.3);
-    float c = sin(dot(q,vec2(26.0,-21.8)) - t*2.2 + bend.x*bend.y*1.7);
-    float detail = 1.0 - smoothstep(0.65, 2.0, length(fwidth(q))*26.0);
-    return vec2(0.51,0.86)*a*0.061 + vec2(-0.81,0.58)*b*0.036 + vec2(0.77,-0.64)*c*0.018*detail;
+    float fw = length(fwidth(p));
+    float midFade = 1.0 - smoothstep(0.08, 0.45, fw);
+    float fineFade = 1.0 - smoothstep(0.02, 0.16, fw);
+    // Gentle domain warp breaks up long-range periodicity.
+    vec2 w = vec2(
+      sin(dot(p, vec2(1.73, 2.41)) - t * 0.31) + 0.5 * cos(dot(p, vec2(-2.87, 1.19)) + t * 0.23),
+      cos(dot(p, vec2(-2.11, 1.97)) + t * 0.27) + 0.5 * sin(dot(p, vec2(1.37, -2.63)) - t * 0.19)
+    );
+    vec2 q = p + 0.095 * w;
+    vec2 s = vec2(0.0);
+    // Primary long swells (5 non-aligned directions).
+    s += waveDeriv(q, normalize(vec2( 0.86,  0.51)),  5.2, 0.92, t, 0.024);
+    s += waveDeriv(q, normalize(vec2(-0.63,  0.78)),  7.6, 1.14, t, 0.019);
+    s += waveDeriv(q, normalize(vec2( 0.29, -0.96)), 10.4, 1.38, t, 0.014) * midFade;
+    // Mid wind ripples.
+    s += waveDeriv(q, normalize(vec2(-0.92, -0.39)), 16.8, 1.85, t, 0.011) * midFade;
+    s += waveDeriv(q, normalize(vec2( 0.54,  0.84)), 23.5, 2.24, t, 0.008) * fineFade;
+    // Capillary micro-ripples for crisp glittering highlights.
+    s += waveDeriv(p + 0.04 * w, normalize(vec2(-0.41, 0.91)), 39.0, 2.9, t, 0.0055) * fineFade;
+    s += waveDeriv(p - 0.03 * w, normalize(vec2( 0.95,-0.31)), 54.0, 3.4, t, 0.0038) * fineFade;
+    return s;
   }
 `
 
@@ -201,24 +223,35 @@ export class StreamWater {
           float angle = atan(vSite.y,vSite.x);
           float shore = uRadius*(1.0+0.042*sin(angle*3.0+0.8)+0.028*sin(angle*5.0-0.22)+0.019*cos(angle*8.0+0.6));
           vec2 p = vSite;
-          vec2 slope = waterSlopes(p * 1.42, uTime + p.y * 0.25) * (1.0+uAudio*0.39);
+          vec2 flow = p * 1.55 + vec2(0.0, -uTime * 0.09);
+          vec2 slope = waterSlopes(flow, uTime * 1.08) * (1.15 + uAudio * 0.35);
           if (length(vSite)>shore-0.004 || uGrowth < growthEdge(vSite)) discard;
-          vec3 normal = normalize(vec3(-slope.x,1.0,-slope.y));
+          vec3 normal = normalize(vec3(-slope.x * 1.35, 1.0, -slope.y * 1.35));
           vec3 eye = normalize(vEye);
-          float fresnel = 0.035 + 0.86*pow(1.0-clamp(dot(eye,normal),0.0,1.0),4.0);
-          float bank = smoothstep(0.39,1.0,abs(vUv.x-0.5)*2.0);
-          float depth = 0.60 + 0.17*sin(p.y*8.4 + sin(p.x*7.2)) + 0.09*cos(p.x*19.0-p.y*9.0);
-          vec3 water = uWater*(0.67+depth*0.40)*(1.0-bank*0.49);
-          float sheen = pow(max(0.0,dot(normal,normalize(eye+vec3(-0.30,0.69,-0.62)))),15.0);
-          water += vec3(0.045,0.105,0.159)*fresnel + vec3(0.034,0.091,0.107)*sheen*(0.52+slope.x*2.3);
+          float ndotv = clamp(dot(eye, normal), 0.0, 1.0);
+          float fresnel = 0.03 + 0.92 * pow(1.0 - ndotv, 5.0);
+          float bank = smoothstep(0.45, 1.0, abs(vUv.x - 0.5) * 2.0);
+          float caustic = 0.5 + 0.5 * sin(flow.x * 22.0 + sin(flow.y * 19.0 + uTime * 1.3))
+                                    * cos(flow.y * 24.0 - sin(flow.x * 17.0 - uTime * 1.1));
+          caustic = pow(caustic, 3.0) * (1.0 - bank * 0.6);
+          vec3 shallowTint = uWater * vec3(1.18, 1.28, 1.14);
+          vec3 deepTint = uWater * vec3(0.42, 0.55, 0.66);
+          vec3 water = mix(deepTint, shallowTint, bank * 0.68 + 0.22);
+          water += shallowTint * caustic * 0.28;
+          vec3 skyRefl = mix(uWater * 0.7 + vec3(0.08, 0.14, 0.20), vec3(0.36, 0.42, 0.52), fresnel);
+          water = mix(water, skyRefl, 0.18 + 0.62 * fresnel);
+          vec3 keyDir = normalize(vec3(-0.34, 0.72, -0.60));
+          float specBroad = pow(max(0.0, dot(normal, normalize(eye + keyDir))), 24.0);
+          float specSharp = pow(max(0.0, dot(normal, normalize(eye + keyDir))), 180.0);
+          water += vec3(0.14, 0.22, 0.28) * specBroad * 0.42 + vec3(0.85, 0.88, 0.94) * specSharp * 0.55;
           for (int i=0;i<4;i++) {
             vec2 d = uLights[i].xy - p;
-            vec3 lamp = normalize(vec3(d.x,max(0.03,uLights[i].z),d.y));
-            float reflected = pow(max(0.0,dot(normal,normalize(lamp+eye))),22.0);
-            float pool = exp(-dot(d*vec2(2.65,2.19),d*vec2(2.65,2.19)));
-            water += vec3(0.88,0.38,0.11) * pool * (0.046+reflected*0.63) * uLights[i].w;
+            vec3 lamp = normalize(vec3(d.x, max(0.035, uLights[i].z), d.y));
+            float reflected = pow(max(0.0, dot(normal, normalize(lamp + eye))), 38.0);
+            float pool = exp(-dot(d * vec2(2.75, 2.25), d * vec2(2.75, 2.25)));
+            water += vec3(0.95, 0.46, 0.16) * pool * (0.06 + reflected * 0.85) * uLights[i].w;
           }
-          gl_FragColor = vec4(water,0.49+fresnel*0.33-bank*0.14);
+          gl_FragColor = vec4(water, 0.52 + fresnel * 0.36 - bank * 0.18);
         }
       `,
     })

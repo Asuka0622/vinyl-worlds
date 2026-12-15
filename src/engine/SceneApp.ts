@@ -534,7 +534,7 @@ export class SceneApp {
     const island = this.turntable.island
     const points = createWorldSplats(theme, island)
     this.worldSplats = points.length ? new GaussianSplatLayer(points, {
-      growthWidth: .16, drift: .009, nearFade: .065, renderOrder: 7,
+      growthWidth: .16, drift: .009, nearFade: .14, renderOrder: 7,
     }) : undefined
     if (!this.worldSplats) return
     this.worldSplats.setQuality(this.quality)

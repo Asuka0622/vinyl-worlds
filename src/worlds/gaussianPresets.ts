@@ -42,20 +42,20 @@ function foliage(island: Group, b: ReturnType<typeof brush>, cherry: boolean) {
       const { x, y, z } = p
       if (cherry) {
         const warm = i % 4 === 0
-        const r = scale * (warm ? .056 + .017 * rng() : .022 + .034 * rng())
+        const r = scale * (warm ? .034 + .012 * rng() : .015 + .020 * rng())
         dab({
-          x, y, z, rx: r, ry: r * (.45 + .35 * rng()), roll: jitter(.85),
-          color: warm ? '#ffb493' : pick(['#ffd6de', '#ffecf6', '#f48bb7', '#ebb0d4']),
-          opacity: warm ? .075 : .16 + .13 * rng(), glow: warm ? .63 : .21,
-          emergeAt: (late ? .76 : .69) + .06 * rng(), drift: .012 * scale,
+          x, y, z, rx: r, ry: r * (.55 + .3 * rng()), roll: jitter(.85),
+          color: warm ? '#ffb89e' : pick(['#ffd4df', '#ffeaf4', '#f490ba', '#ecb5d6']),
+          opacity: warm ? .045 : .10 + .08 * rng(), glow: warm ? .26 : .14,
+          emergeAt: (late ? .76 : .69) + .06 * rng(), drift: .009 * scale,
         })
       } else {
         // Long vertical washes follow the hanging leaves; broader tips catch light.
         const tip = y > .71
         dab({
-          x, y, z, rx: tip ? .035 : .008 + rng() * .01, ry: tip ? .022 : .033 + .03 * rng(),
+          x, y, z, rx: tip ? .024 : .007 + rng() * .008, ry: tip ? .016 : .024 + .022 * rng(),
           roll: jitter(tip ? .65 : .22), color: pick(['#76b895', '#568c78', '#bbe2ba', '#88cbb9']),
-          opacity: .11 + rng() * .09, glow: .12, emergeAt: (late ? .76 : .64) + rng() * .06,
+          opacity: .075 + rng() * .055, glow: .08, emergeAt: (late ? .76 : .64) + rng() * .06,
         })
       }
     }
@@ -83,9 +83,9 @@ function sakura(island: Group) {
     dab({
       x: .42 + Math.cos(-.16) * u + Math.sin(-.16) * v,
       z: -.19 + Math.cos(-.16) * v - Math.sin(-.16) * u,
-      y: .585 + jitter(.065), rx: .036 + .027 * rng(), ry: .012 + .019 * rng(),
-      roll: jitter(.32), color: i % 3 ? '#ffbd81' : '#ffcbd2', opacity: .077,
-      glow: .48, emergeAt: .64 + rng() * .13, drift: .004,
+      y: .585 + jitter(.065), rx: .032 + .022 * rng(), ry: .011 + .016 * rng(),
+      roll: jitter(.32), color: i % 3 ? '#ffbd81' : '#ffcbd2', opacity: .042,
+      glow: .32, emergeAt: .64 + rng() * .13, drift: .004,
     })
   }
   island.traverse(prop => {
@@ -147,12 +147,12 @@ function seaTrain() {
     for (let j = 0; j < 6; j++) {
       const t = j / 5, theta = a + .068 * t
       const r = 1.113 + side * (.079 + spread * Math.sin(t * 2.45))
-      const sz = .002 + .008 * (1 - t) ** 2
+      const sz = .005 + .009 * (1 - t) ** 2
       dab({
         x: r * Math.cos(theta), y: .085 + crest * Math.sin(t * 2.2), z: r * Math.sin(theta),
-        rx: sz * (3.1 - 2 * t), ry: sz * .66, roll: side * t * .56, phase: phase + t * .23,
-        color: pick(['#99dbed', '#e5faff', '#fff5df']), opacity: .17 + t * .28,
-        glow: .24, emergeAt: .33 + .11 * rng(), drift: .004 + t * .008,
+        rx: sz * (2.8 - 1.6 * t), ry: sz * .72, roll: side * t * .56, phase: phase + t * .23,
+        color: pick(['#99dbed', '#e5faff', '#fff5df']), opacity: .10 + t * .14,
+        glow: .16, emergeAt: .33 + .11 * rng(), drift: .004 + t * .008,
       })
     }
   }
@@ -243,11 +243,11 @@ function dragonPalace(island: Group) {
     }
   }
   for (let i = 0; i < 200; i++) {
-    const a = rng() * TAU, r = .41 + .74 * rng(), size = .0016 + rng() ** 2 * .005
+    const a = rng() * TAU, r = .41 + .74 * rng(), size = .0045 + rng() ** 2 * .006
     dab({
-      x: Math.cos(a) * r, y: .21 + rng() * 1.39, z: Math.sin(a) * r, rx: size, ry: size * 1.28,
-      roll: jitter(1), color: pick(['#7be9ff', '#c593f9', '#64ffda']), glow: 1.12,
-      opacity: .36 + .21 * rng(), emergeAt: .48 + rng() * .34, drift: .028 + .11 * rng(),
+      x: Math.cos(a) * r, y: .21 + rng() * 1.39, z: Math.sin(a) * r, rx: size, ry: size * 1.2,
+      roll: jitter(1), color: pick(['#7be9ff', '#c593f9', '#64ffda']), glow: .65,
+      opacity: .18 + .14 * rng(), emergeAt: .48 + rng() * .34, drift: .028 + .09 * rng(),
     })
   }
   return points

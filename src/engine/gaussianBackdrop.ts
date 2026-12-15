@@ -50,10 +50,10 @@ export function createBackdropSplats(theme: string): GaussianSplat[] {
   // A wash, twelve overlapping brush marks, then four flecks at each crest.
   // Vary the footprint as well as the colour so these read as different biomes.
   ring(32, az => {
-    const radius = 4.1 + rng() * 3.6
+    const radius = (theme === 'sakura' ? 5.6 : 4.1) + rng() * 3.8
     const height = .25 + .36 * rng()
     const base = sunset ? .07 + .26 * rng() : .05
-    add(az, radius, base + height * .18, .078 * radius, height * .31, palette.shadow, .25)
+    add(az, radius, base + height * .18, .095 * radius, height * .26, palette.shadow, theme === 'sakura' ? .14 : .25)
     for (let j = 0; j < 16; j++) {
       const u = signed(), arch = 1 - u * u
       const a = az + .088 * u, r = radius + .46 * signed()
@@ -61,9 +61,9 @@ export function createBackdropSplats(theme: string): GaussianSplat[] {
       const tip = j >= 12
       const tone = tip ? palette.light : rng() < .29 ? palette.shadow : palette.crest
       if (theme === 'sakura') {
-        const y = height * (.34 + .41 * arch + .22 * signed())
-        const petal = tip ? size * .45 : size
-        add(a, r, base + y, petal * 1.18, petal * .85, tone, .32, .41 * signed(), tip ? .19 : 0)
+        const y = height * (.26 + .34 * arch + .16 * signed())
+        const petal = tip ? size * .68 : size * 1.35
+        add(a, r, base + y, petal * 2.15, petal * .46, tone, tip ? .15 : .17, .14 * signed(), tip ? .14 : 0)
       } else if (theme === 'jiangnan') {
         const peak = height * (1.52 - 1.09 * Math.abs(u))
         if (tip) add(a, r, base + .4 * peak, size * 2.5, .034, palette.mist, .17, .05 * signed())

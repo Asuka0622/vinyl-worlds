@@ -1,6 +1,6 @@
 import {
   BufferAttribute, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry,
-  MathUtils, Matrix4, Mesh, ShaderMaterial, Sphere, Vector3, type ColorRepresentation,
+  MathUtils, Matrix4, Mesh, ShaderMaterial, Sphere, Vector2, Vector3, type ColorRepresentation,
 } from 'three'
 import type { AudioFeatures } from '../types'
 import { ATMOSPHERE_LAYER } from './PlanarMirror'
@@ -42,6 +42,7 @@ const vertexShader = /* glsl */ `
   uniform float visibility;
   uniform float nearFade;
   uniform float drift;
+  uniform vec2 resolution;
   uniform vec3 audio;
   varying vec2 kernel;
   varying vec4 light;
@@ -49,36 +50,48 @@ const vertexShader = /* glsl */ `
     float emergence = smoothstep(optical.z, optical.z + growthWidth, growth);
     float motion = elapsed * .47 + shape.w;
     vec3 offset = vec3(sin(motion), cos(motion * 1.39), cos(motion * .71));
-    offset *= (optical.w < 0. ? drift : optical.w) * vec3(1., .57, .67) * (1. + audio.y * .28);
+    offset *= (optical.w < 0. ? drift : optical.w) * vec3(1., .57, .67) * (1. + audio.y * .22);
     vec4 center = modelViewMatrix * vec4(splatCenter + offset, 1.);
-    float proximity = smoothstep(nearFade, 2.4 * nearFade, -center.z);
+    float depth = -center.z;
+    float proximity = smoothstep(nearFade, 2.8 * nearFade, depth);
     float opacity = optical.x * visibility * emergence * proximity;
-    float pulse = 1. + .055 * sin(elapsed * .9 + shape.w) + .065 * audio.x + .05 * audio.y;
-    float turn = shape.z + (.07 + .07 * audio.z) * sin(motion * .81);
+    float pulse = 1. + .04 * sin(elapsed * .9 + shape.w) + .045 * audio.x + .035 * audio.y;
+    float turn = shape.z + (.05 + .05 * audio.z) * sin(motion * .81);
     float c = cos(turn), s = sin(turn);
-    // Project both axes at the depth of the 3D splat center. The quad covers
-    // the ellipse's three-sigma support; the fragment shader supplies falloff.
-    vec2 axes = position.xy * shape.xy * pulse * mix(.73, 1., emergence);
-    axes *= vec2(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz));
-    vec2 ellipse = mat2(c, s, -s, c) * axes;
-    gl_Position = opacity < .003 ? vec4(2.,2.,2.,1.) :
+    // Project both axes at the depth of the 3D splat center, then apply an EWA
+    // low-pass screen-space filter so sub-pixel splats never alias into harsh pixels.
+    vec2 rawAxes = shape.xy * pulse * mix(.76, 1., emergence);
+    rawAxes *= vec2(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz));
+    float focalY = max(.001, projectionMatrix[1][1] * .5 * resolution.y);
+    vec2 pxSigma = rawAxes * (focalY / max(.01, depth));
+    // Dilate variance by a ~1.15px reconstruction kernel and conserve energy.
+    vec2 filteredPx = sqrt(pxSigma * pxSigma + vec2(1.32));
+    float energyKeep = (pxSigma.x * pxSigma.y) / max(.0001, filteredPx.x * filteredPx.y);
+    opacity *= clamp(energyKeep, 0., 1.);
+    vec2 worldAxes = filteredPx * (max(.01, depth) / focalY);
+    vec2 ellipse = mat2(c, s, -s, c) * (position.xy * worldAxes);
+    gl_Position = opacity < .002 ? vec4(2.,2.,2.,1.) :
       projectionMatrix * (center + vec4(ellipse,0.,0.));
     kernel = position.xy;
-    light = vec4(tint * (1. + optical.y * (1. + .22 * audio.x + .18 * audio.y)), opacity);
+    light = vec4(tint * (1. + optical.y * (1. + .16 * audio.x + .14 * audio.y)), opacity);
   }
 `
 
 const fragmentShader = /* glsl */ `
   varying vec2 kernel;
   varying vec4 light;
+  float dither(vec2 p) {
+    return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453) - .5;
+  }
   void main() {
-    float d2 = dot(kernel,kernel);
+    float d2 = dot(kernel, kernel);
     if (d2 > 9.) discard;
-    float alpha = exp(-.5*d2) * (1. - smoothstep(6.25,9.,d2)) * light.a;
-    if (alpha < .003) discard;
-    gl_FragColor = vec4(light.rgb,alpha);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
+    float edge = 1. - smoothstep(4.2, 9., d2);
+    float alpha = exp(-.62 * d2) * edge * edge * light.a;
+    if (alpha < .002) discard;
+    // Output linear HDR directly into EffectComposer (OutputPass handles ACES + sRGB once).
+    vec3 rgb = max(vec3(0.), light.rgb + dither(gl_FragCoord.xy) * .0025);
+    gl_FragColor = vec4(rgb, alpha);
   }
 `
 
@@ -124,8 +137,9 @@ export class GaussianSplatLayer {
         growth: { value: 0 },
         growthWidth: { value: MathUtils.clamp(options.growthWidth ?? .18, .04, 1) },
         visibility: { value: 0 },
-        nearFade: { value: Math.max(.001, options.nearFade ?? .075) },
+        nearFade: { value: Math.max(.001, options.nearFade ?? .14) },
         drift: { value: options.drift ?? .011 },
+        resolution: { value: new Vector2(1280, 720) },
         audio: { value: new Vector3() },
       },
     })
@@ -158,7 +172,8 @@ export class GaussianSplatLayer {
     this.bounds.radius += 3 * support * 1.18 + 2 * maxDrift
     geometry.boundingSphere = this.bounds
     this.writeOrder()
-    this.mesh.onBeforeRender = (_renderer, _scene, camera) => {
+    this.mesh.onBeforeRender = (renderer, _scene, camera) => {
+      renderer.getDrawingBufferSize(material.uniforms.resolution.value)
       // Back-to-front Gaussian compositing. Translation does not change the
       // depth order; reorder on camera/island rotation, not on every draw.
       this.view.multiplyMatrices(camera.matrixWorldInverse, this.mesh.matrixWorld)
