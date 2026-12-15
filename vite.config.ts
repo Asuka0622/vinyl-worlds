@@ -7,6 +7,7 @@ export default defineConfig({
   preview: { proxy: api },
   build: {
     rolldownOptions: {
+      input: ["index.html","sakura.html"],
       output: {
         codeSplitting: {
           groups: [
