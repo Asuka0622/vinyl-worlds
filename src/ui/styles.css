@@ -183,7 +183,7 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 0; back
 .explore-play { border-color: #f4e6dc24; }
 .explore-exit { border-color: transparent; }
 .explore-hint { grid-column: 1 / -1; text-align: center; color: #d4c5d1; font-size: 10px; line-height: 1.35; }
-.explore-hint span + span { display: none; }
+.explore-hint span + span, .explore-pad { display: none; }
 
 .camera-presets {
   position: absolute;
@@ -331,6 +331,8 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 0; back
   .waypoint { flex-wrap: wrap; gap: 1px 4px; padding-inline: 5px; }
 }
 @media (pointer: coarse) {
+  .explore-pad { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(4, 44px); gap: 6px; justify-content: start; touch-action: none; user-select: none; }
+  .explore-pad .mode-button { min-height: 44px; padding: 0; font-size: 18px; touch-action: none; }
   .explore-hint span:first-child { display: none; }
   .explore-hint span + span { display: inline; }
   .explore-bar :is(button, .icon-button) { min-height: 38px; }

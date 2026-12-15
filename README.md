@@ -21,7 +21,7 @@
   - 切歌自动触发「抬针 → 世界收拢消散 → 换专辑封套/唱机漆面/天色 → 落针 → 4 秒从无到有生长绽放」完整演出；支持 0~4 秒进度条拖拽预览生长。
   - 内置 Web Audio 程序化配乐 + 支持拖入本地 `MP3 / WAV / FLAC / OGG / M4A` 实时 FFT 音频频谱联动（低频驱动暖光与水波/熔岩脉冲，中高频驱动粒子与动态角色）+ 一键录制 30 秒 WebM 视频。
 - **Ultra-HD & Free Exploration / 超清 4× MSAA 与微缩世界自由漫游**
-  - 默认 `超清 HD` 档位（最高 `2× DPR` + WebGL2 原生 4× 硬件 MSAA + 2048px 封套与阴影 + PBR 法线/粗糙度贴图）。
+  - 桌面默认 `超清 HD` 档位（触屏优先设备默认 `流畅`，可手动切换）（最高 `2× DPR` + WebGL2 原生 4× 硬件 MSAA + 2048px 封套与阴影 + PBR 法线/粗糙度贴图）。
   - 点击 **`🧭 进入漫游`**（快捷键 `E`，`ESC` 返回）俯冲进入微缩世界内部：`WASD` 贴地漫步（带拱桥/阶梯高度跟随与防穿模碰撞）、鼠标拖拽 360° 环顾、滚轮调眼高、`1-4` 一键景点瞬移。
 - **Pluggable AI Song-to-World Studio / 可插拔 AI 造景工坊**
   - 拖入本机歌曲自动解析 **ID3v2 / ID3v1 / FLAC / M4A / OGG Vorbis** 歌名、歌手、内嵌歌词与**原专辑封面**（直接印上 3D 实体封套！），并支持在线歌词自动匹配与音频 DNA（BPM/能量/明暗/暖度）分析。
@@ -57,7 +57,7 @@ Then open **http://127.0.0.1:5173/** in your browser (`server/index.mjs` local A
 ### Explore Mode Controls / 漫游快捷键
 
 - `E` — Enter Explore Mode / 进入微缩世界漫游
-- `W A S D` / Arrow keys — Walk (`Shift` to move faster)
+- `W A S D` / Arrow keys — Walk (`Shift` to move faster); on touch-first devices, hold the on-screen arrows and drag the scene to look around.
 - Mouse drag — 360° Free Look
 - Scroll wheel / `Q` `E` — Adjust eye height
 - `1`–`4` — Smooth glide to curated scenic spots

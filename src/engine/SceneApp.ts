@@ -148,7 +148,7 @@ export class SceneApp {
   private triangles = 0
   private preset: CameraPreset = 'hero'
   private cameraMove?: { time: number; position: Vector3; target: Vector3 }
-  private quality: RenderQuality = 'ultra'
+  private quality: RenderQuality = window.matchMedia('(pointer: coarse)').matches ? 'balanced' : 'ultra'
   private heroFov = 34
   private stageMode: StageMode = 'world'
   private readonly ocean = new WorldOcean()
@@ -193,6 +193,7 @@ export class SceneApp {
     this.composer = new EffectComposer(this.renderer, this.composerTarget())
     this.composer.addPass(new RenderPass(this.scene, this.camera))
     this.ao.updateGtaoMaterial({ radius: .36, distanceExponent: 1.75, thickness: .85, scale: 1.05, samples: 12 })
+    this.ao.enabled = this.quality === 'ultra'
     this.ao.blendIntensity = .72
     this.composer.addPass(this.ao)
     this.composer.addPass(new UnrealBloomPass(new Vector2(1, 1), 0.13, 0.34, 1.08))
@@ -317,6 +318,10 @@ export class SceneApp {
     this.onState(this.state)
   }
 
+  setTouchDirection(...input: Parameters<ExploreController['setTouchDirection']>) {
+    this.explore.setTouchDirection(...input)
+  }
+
   setExploreMode(enabled: boolean, spotIndex?: number) {
     if (enabled) {
       if (this.explore.active) {
@@ -385,6 +390,7 @@ export class SceneApp {
       pixelRatio: this.renderer.getPixelRatio(), samples: this.composer.readBuffer.samples,
       shadowMapSize: this.key.shadow.mapSize.x, width: this.canvas.width, height: this.canvas.height,
       fps: this.fps, exploreMode: this.explore.active, quality: this.quality, stageMode: this.stageMode,
+      cameraPosition: this.camera.position.toArray(), cameraRotation: this.camera.quaternion.toArray(),
     }
   }
 

@@ -39,6 +39,7 @@ try {
     stage: mode => app.setStageMode(mode),
     quality: (mode) => app.setQuality(mode),
     explore: (enabled) => app.setExploreMode(enabled),
+    walk: (id, direction) => app.setTouchDirection(id, direction),
     waypoint: (index) => app.goToExploreSpot(index),
     reactive: (enabled) => app.setReactive(enabled),
     mood: value => { app.mood=value },

@@ -11,6 +11,8 @@ const maxEye = 0.48
 const minPitch = MathUtils.degToRad(-68)
 const maxPitch = MathUtils.degToRad(82)
 const up = new Vector3(0, 1, 0)
+export type WalkDirection = 'forward' | 'back' | 'left' | 'right'
+
 const walkingKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
   'ShiftLeft', 'ShiftRight', 'KeyQ', 'KeyE'])
 
@@ -88,6 +90,7 @@ export class ExploreController {
   private readonly foot = new Vector2()
   private readonly velocity = new Vector2()
   private readonly desired = new Vector2()
+  private readonly touchDirections = new Map<number, WalkDirection>()
   private readonly keys = new Set<string>()
   private pointer?: { id: number; x: number; y: number }
   private eye = eyeLevel
@@ -244,9 +247,15 @@ export class ExploreController {
     if (progress >= 1) this.glide = undefined
   }
 
+  setTouchDirection(id: number, direction?: WalkDirection) {
+    if (!direction) this.touchDirections.delete(id)
+    else if (this.active) this.touchDirections.set(id, direction)
+  }
+
   private walk(dt: number) {
-    const x = Number(this.keys.has('KeyD') || this.keys.has('ArrowRight')) - Number(this.keys.has('KeyA') || this.keys.has('ArrowLeft'))
-    const z = Number(this.keys.has('KeyS') || this.keys.has('ArrowDown')) - Number(this.keys.has('KeyW') || this.keys.has('ArrowUp'))
+    const touch = new Set(this.touchDirections.values())
+    const x = Number(this.keys.has('KeyD') || this.keys.has('ArrowRight') || touch.has('right')) - Number(this.keys.has('KeyA') || this.keys.has('ArrowLeft') || touch.has('left'))
+    const z = Number(this.keys.has('KeyS') || this.keys.has('ArrowDown') || touch.has('back')) - Number(this.keys.has('KeyW') || this.keys.has('ArrowUp') || touch.has('forward'))
     const speed = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? 0.74 : 0.40
     this.yaw = MathUtils.damp(this.yaw, this.yawGoal, 20, dt)
     this.pitch = MathUtils.damp(this.pitch, this.pitchGoal, 20, dt)
@@ -278,6 +287,7 @@ export class ExploreController {
 
   private resetInput() {
     this.keys.clear()
+    this.touchDirections.clear()
     this.velocity.set(0, 0)
     if (this.pointer && this.canvas.hasPointerCapture(this.pointer.id)) this.canvas.releasePointerCapture(this.pointer.id)
     this.pointer = undefined
@@ -294,7 +304,7 @@ export class ExploreController {
     window.addEventListener('blur', () => this.resetInput())
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.resetInput() })
     this.canvas.addEventListener('pointerdown', (event) => {
-      if (!this.active || this.transition || this.glide || !event.isPrimary || event.button !== 0) return
+      if (!this.active || this.transition || this.glide || this.pointer || event.button !== 0) return
       this.pointer = { id: event.pointerId, x: event.clientX, y: event.clientY }
       this.canvas.setPointerCapture(event.pointerId)
     })

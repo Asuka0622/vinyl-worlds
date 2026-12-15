@@ -4,6 +4,8 @@ import type { CameraPreset, TrackId, WorldDefinition } from '../types'
 import type { ExploreSpot } from '../worlds/WorldInterface'
 import { AIStudioModal, type StudioActions } from './AIStudioModal'
 
+import type { WalkDirection } from '../engine/ExploreController'
+
 interface Actions {
   stage(mode: PlayerState['stageMode']): void
   select(id: TrackId): void
@@ -15,6 +17,7 @@ interface Actions {
   camera(preset: CameraPreset): void
   quality(mode: RenderQuality): void
   explore(enabled: boolean): void
+  walk(id: number, direction?: WalkDirection): void
   waypoint(index: number): void
   reactive(value: boolean): void
   mood(value:number): void
@@ -254,8 +257,32 @@ export class PlayerHUD {
     this.exit.setAttribute('aria-keyshortcuts', 'Escape')
     const hint = document.createElement('div')
     hint.className = 'explore-hint'
-    hint.innerHTML = '<span>WASD 漫步 · 拖拽环顾 · 滚轮调高 · 1–4 切景 · ESC 返回全景</span><span>拖拽环顾 · 点按景点</span>'
-    this.exploreBar.append(this.explorePlay, this.waypoints, this.exit, hint)
+    hint.innerHTML = '<span>WASD 漫步 · 拖拽环顾 · 滚轮调高 · 1–4 切景 · ESC 返回全景</span><span>按住方向键移动 · 拖拽环顾 · 点按景点</span>'
+    const pad = document.createElement('div')
+    pad.className = 'explore-pad'
+    pad.setAttribute('role', 'group')
+    pad.setAttribute('aria-label', '触屏移动')
+    for (const [direction, arrow, label] of [
+      ['forward', '↑', '前进'], ['left', '←', '向左'], ['back', '↓', '后退'], ['right', '→', '向右'],
+    ] as const) {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'mode-button'
+      button.dataset.direction = direction
+      button.textContent = arrow
+      button.setAttribute('aria-label', label)
+      button.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0) return
+        event.preventDefault()
+        button.setPointerCapture(event.pointerId)
+        actions.walk(event.pointerId, direction)
+      })
+      for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+        button.addEventListener(name, (event) => actions.walk(event.pointerId))
+      }
+      pad.append(button)
+    }
+    this.exploreBar.append(this.explorePlay, this.waypoints, this.exit, pad, hint)
     footer.append(this.dock, this.shelf, this.exploreBar)
     this.chrome.append(footer)
     this.notice.className = 'notice'
