@@ -245,6 +245,19 @@ function teaRoom(cedar: Material, glow: string) {
     liquid.position.z = 0.048
     table.add(cup, liquid)
   }
+  // Recessed foot rings and a thin glazed lip catch the shoji light at eye level.
+  for (const x of [-0.044, 0.044]) {
+    const saucer = new Mesh(new LatheGeometry([
+      [0, 0], [0.013, 0], [0.022, 0.0023], [0.022, 0.0034],
+      [0.019, 0.0032], [0.010, 0.0006], [0, 0.0006],
+    ].map(([r, y]) => new Vector2(r, y)), 20), lacquer)
+    saucer.position.set(x, 0.2226, 0.048)
+    table.add(saucer)
+  }
+  const trayRim = new Mesh(new LatheGeometry([
+    [0.094, 0.222], [0.098, 0.222], [0.099, 0.224], [0.097, 0.225], [0.094, 0.222],
+  ].map(([r, y]) => new Vector2(r, y)), 48), tea)
+  table.add(trayRim)
   room.add(table)
 
   const andon = new Group()
@@ -334,6 +347,20 @@ export function teaPavilion(roof = '#395477', glow?: string) {
     group.add(box(0.053, 0.032, 0.49, cedar, x, 0.158, 0.039))
     for (const z of [0.260, 0.304, 0.347]) group.add(box(0.018, 0.095, 0.018, rail, x, 0.190, z))
     group.add(box(0.024, 0.018, 0.13, rail, x, 0.237, 0.309))
+  }
+  // A pair of suspended wind bells flanks the opening. Keep the door axis clear.
+  for (const x of [-0.252, 0.252]) {
+    const bell = new Mesh(new LatheGeometry([
+      [0.018, 0], [0.016, 0.005], [0.015, 0.016], [0.011, 0.024],
+      [0.004, 0.028], [0, 0.028],
+    ].map(([r, y]) => new Vector2(r, y)), 16), rail)
+    bell.castShadow = bell.receiveShadow = true
+    bell.position.set(x, 0.471, 0.333)
+    group.add(bell, box(0.002, 0.135, 0.002, frame, x, 0.518, 0.333),
+      box(0.013, 0.011, 0.067, cedar, x, 0.585, 0.307))
+    const tag = box(0.015, 0.053, 0.0018, paper, x, 0.426, 0.333)
+    tag.rotation.y = x * 1.4
+    group.add(tag)
   }
   group.add(teaHouseTransom(), teaRoom(cedar, glow ?? '#ffb464'))
   const pavilion = walkableFloor(batchStatic(group), (x, z) => {
@@ -439,6 +466,16 @@ export function archedBridge(kind: 'vermilion' | 'stone', span = 0.57, width = 0
       const h = stone ? 0.085 : 0.126
       const x = span * (p - 0.5)
       group.add(box(major ? 0.025 : 0.012, h, major ? 0.023 : 0.009, beam, x, arch(p) + h * 0.47, z))
+      // Projecting, layered joints replace the flat rectangular rail silhouettes.
+      const collar = major ? 0.031 : 0.018
+      group.add(box(collar, 0.009, collar - 0.002, trim, x, arch(p) + 0.014, z))
+      if (major) {
+        group.add(box(0.028, 0.005, 0.027, caps, x, arch(p) + h - 0.018, z))
+        const stud = cylinder(0.0048, 0.003, caps, arch(p) + h * 0.53, 10)
+        stud.position.set(x, arch(p) + h * 0.53, z - Math.sign(z) * 0.012)
+        stud.rotation.x = Math.PI / 2
+        group.add(stud)
+      }
       if (major) {
         group.add(beveledBox(0.034, 0.010, 0.033, 0.0024, caps, x, arch(p) + h, z))
         if (!stone) {

@@ -72,8 +72,31 @@ export function waterPavilion(roof = '#344250', glow?: string) {
     }), redPaper)
     hanging.add(shade, cylinder(0.027, 0.009, lowGold, -0.044, 16), cylinder(0.028, 0.009, lowGold, 0.048, 16))
     hanging.add(box(0.009, 0.070, 0.010, wood, 0, 0.084, 0))
-    hanging.add(box(0.013, 0.048, 0.013, red, 0, -0.073, 0))
+    // Arched bamboo ribs follow the actual lantern envelope, not a cylinder.
+    for (let rib = 0; rib < 9; rib++) {
+      const angle = rib * TAU / 9
+      const profile = Array.from({ length: 7 }, (_, j) => {
+        const radius = (0.026 + 0.019 * Math.sin(Math.PI * j / 6)) * 1.085
+        return new Vector3(Math.cos(angle) * radius, 0.015 * j - 0.044, Math.sin(angle) * radius)
+      })
+      hanging.add(curveMesh(profile, 0.0012, lowGold, 8, 4))
+    }
+    hanging.add(cylinder(0.0035, 0.019, red, -0.055, 8),
+      cylinder(0.0105, 0.006, lowGold, -0.066, 12))
+    for (let i = -2; i <= 2; i++) {
+      const strand = box(0.003, 0.039 - Math.abs(i) * 0.003, 0.003, red, i * 0.004, -0.083, 0)
+      strand.rotation.z = i * 0.07
+      hanging.add(strand)
+    }
     prop.add(hanging)
+  }
+  // Layer a dark kick panel, raised field and brass pulls in front of the lit paper.
+  for (const side of [-1, 1]) {
+    const x = side * 0.044
+    prop.add(box(0.085, 0.081, 0.009, wood, x, 0.186, 0.303),
+      box(0.069, 0.060, 0.006, red, x, 0.186, 0.309),
+      box(0.062, 0.053, 0.005, wood, x, 0.186, 0.313),
+      box(0.009, 0.045, 0.007, lowGold, side * 0.013, 0.267, 0.304))
   }
   prop.add(box(0.72, 0.032, 0.14, wood, 0, 0.51, 0.34))
   prop.add(beveledBox(0.43, 0.036, 0.107, 0.003, base, 0, 0.021, 0.440),
@@ -493,6 +516,7 @@ export class JiangnanWorld implements WorldPlugin {
       grow(lotus, spring(0.57 + i * 0.027, 0.89 + i * 0.023, growth))
     })
     this.pavilion.light.intensity = smooth(0.5, 0.86, growth) * (0.43 + audio.bass * 0.38 + 0.039 * Math.cos(time * 3.9))
+    this.boat.innerLight.intensity += afloat * audio.mid * 0.006
     this.rain.material.uniforms.time.value = time
     this.rain.material.uniforms.strength.value = 0.83 + audio.treble * 0.50
     this.ripples.mesh.visible = growth > 0.40

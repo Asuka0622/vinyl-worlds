@@ -122,8 +122,11 @@ export class ExploreController {
   }
 
   enter(spotIndex = 0) {
-    const spot = this.spots[spotIndex] ?? this.spots[0]
-    this.spotIndex = Math.max(0, this.spots.indexOf(spot))
+    // Some worlds rebuild the list on each call. Resolve the pose and its
+    // active HUD index from a single snapshot, not from object identity across calls.
+    const spots = this.spots
+    const spot = spots[spotIndex] ?? spots[0]
+    this.spotIndex = Math.max(0, spots.indexOf(spot))
     this.active = true
     this.glide = undefined
     this.resetInput()

@@ -813,6 +813,17 @@ export class SceneApp {
       this.controls.update(dt)
     }
     this.renderer.info.reset()
+    // Reuse the same GPU budget at walking scale. Snap once per dive, not every
+    // frame: a breathing shadow frustum makes fine railings visibly shimmer.
+    const sun = this.key.shadow
+    const close = this.explore.immersion > 0.8
+    const zoom = close ? 1.45 : 1
+    if (sun.camera.zoom !== zoom) {
+      sun.camera.zoom = zoom
+      sun.camera.updateProjectionMatrix()
+      sun.normalBias = close ? 0.009 : 0.014
+      this.shadowsDirty = true
+    }
     const shadowInterval = this.explore.ownsCamera || this.requestedPlay || this.transition ? 5 : this.showcase ? 7 : 18
     this.renderer.shadowMap.needsUpdate = this.shadowsDirty || this.shadowFrame++ % shadowInterval === 0
     this.shadowsDirty = false

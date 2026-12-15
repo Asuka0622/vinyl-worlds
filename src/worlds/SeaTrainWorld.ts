@@ -353,6 +353,28 @@ export function trainCar(lead: boolean) {
       prop.add(headlamp)
     }
   }
+  // Recessed enamel panels and brass mouldings inside the existing moving hull.
+  for (const side of [-1, 1]) {
+    for (let bay = -2; bay <= 2; bay++) {
+      const z = bay * 0.064
+      prop.add(box(0.003, 0.035, 0.056, brass, side * 0.094, 0.082, z),
+        box(0.003, 0.031, 0.052, red, side * 0.096, 0.082, z))
+    }
+    for (const z of [-0.176, 0.176]) {
+      prop.add(box(0.004, 0.088, 0.005, brass, side * 0.102, 0.111, z))
+      for (const y of [0.069, 0.153]) prop.add(box(0.010, 0.005, 0.005, brass, side * 0.098, y, z))
+    }
+    // Overhead luggage rail and hanging leather straps seen through the windows.
+    prop.add(box(0.003, 0.003, 0.298, brass, side * 0.033, 0.172, 0))
+    for (const z of [-0.143, 0.143]) prop.add(box(0.003, 0.012, 0.003, brass, side * 0.033, 0.177, z))
+    for (const z of [-0.111, 0, 0.111]) {
+      const loop = new Mesh(new TorusGeometry(0.0055, 0.0012, 4, 12), cream)
+      loop.castShadow = loop.receiveShadow = true
+      loop.position.set(side * 0.033, 0.156, z)
+      loop.rotation.y = Math.PI / 2
+      prop.add(loop, box(0.002, 0.011, 0.003, cabinWood, side * 0.033, 0.167, z))
+    }
+  }
   const carriage = batchStatic(prop)
   const cabinLight = new PointLight('#ffcf89', 0.006, 0.23, 2)
   cabinLight.position.y = 0.160

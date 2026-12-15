@@ -160,6 +160,8 @@ export class SakuraWorld implements WorldPlugin {
     this.teaHouse.light.intensity = (0.49 + audio.bass * 0.30 + 0.027 * Math.sin(elapsed * 3.8)) * glow
     this.teaHouse.paper.emissiveIntensity = 1.13 + audio.energy * 0.23
     this.lanterns.forEach(({ flame }, i) => { flame.emissiveIntensity = 1.73 + Math.sin(elapsed * (2.5 + i * 0.3) + i) * 0.12 })
+    // Under the canopy the lamp's paper should pick up the music, not flash.
+    for (const { flame } of this.lanterns) flame.emissiveIntensity += audio.mid * 0.17
     this.teaHouse.light.getWorldPosition(this.shojiBounce.position.value)
     this.shojiBounce.strength.value = (0.34 + audio.energy * 0.13) * glow
     this.petals.update(elapsed, growth, audio)

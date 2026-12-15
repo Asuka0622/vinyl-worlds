@@ -27,6 +27,12 @@ function seabed() {
       batch.add(edge,height-.02,zpos,.037,.10,.05,'#607d9a')
       batch.add(edge,height+.061,zpos,.033,.022,.051,'#deecf5')
       batch.add(edge,height+.036,zpos,.014,.052,.013,'#9db9d8')
+      // Recessed jade border and paired gilt keys run up the outside stair tiles.
+      // All inlays stay below 0.001 island units above the tread.
+      const x = side * 0.208
+      batch.add(x,height,zpos,.038,.0014,.045,'#185468')
+      batch.add(x,height+.0007,zpos,.027,.0005,.009,'#edbf72')
+      batch.add(x,height+.0007,zpos-.010,.009,.0005,.013,'#edbf72')
       if(step%3===0) {
         batch.add(edge,height+.052,zpos,.041,.122,.042,'#9bb7cd')
         batch.add(edge,height+.117,zpos,.048,.015,.048,'#ffc458')
@@ -161,6 +167,7 @@ export class DragonPalaceWorld implements WorldPlugin {
     this.lid.rotation.x=-1.04-.058*Math.sin(time*2)-.61*Math.sin(Math.PI*this.open)
     this.pearl.scale.setScalar(1+.12*Math.sin(time*3)+this.open*.41+audio.beat*.17)
     this.pearl.material.emissiveIntensity=.61+.57*this.open
+    this.pearl.material.emissiveIntensity += 0.26 * audio.treble
     this.glow.intensity=smooth(.42,.85,growth)*(.23+audio.bass*.18+this.pulse*2)
     this.reefs.forEach(reef=>{reef.visible=growth>.25;reef.scale.y=smooth(.25,.67,growth)*reef.scale.x;reef.userData.animate(time)})
     this.fish.mesh.visible=this.bubbles.visible=growth>.59
